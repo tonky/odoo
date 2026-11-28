@@ -79,6 +79,8 @@ class PosController(PortalAccount):
             return request.redirect('/odoo/action-point_of_sale.action_client_pos_menu')
 
         if not pos_config.current_session_id:
+            if request.httprequest.headers.get('X-Odoo-POS-SW-Prefetch') == '1':
+                return request.make_response('', status=204)
             pos_config.open_session_if_not_opened()  # Create a session after doing the necessary checks.
             pos_session = request.env['pos.session'].sudo().search(domain, limit=1)
 

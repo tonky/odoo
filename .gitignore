@@ -8,6 +8,11 @@ _build/
 !.github
 !.mailmap
 !.weblate.json
+!.enact
+.enact/state/
+.enact/upstream-baseline.json
+.enact/changed-files.txt
+.enact/pr-changes.patch
 # compiled python files
 *.py[co]
 __pycache__/
@@ -36,7 +41,6 @@ setup/win32/static/postgresql*.exe
 
 # js tooling
 node_modules
-eslint.config.cjs
 jsconfig.json
 tsconfig.json
 package-lock.json
@@ -44,7 +48,10 @@ package.json
 .husky
 
 # various virtualenv
-/bin/
+/bin/*
+!/bin/enact
+!/bin/enve
+!/bin/odoo-scope
 /build/
 /dist/
 /include/
@@ -52,3 +59,4 @@ package.json
 /man/
 /share/
 /src/
+tmp/

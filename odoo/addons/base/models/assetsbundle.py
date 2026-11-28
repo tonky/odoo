@@ -12,6 +12,12 @@ from subprocess import Popen, PIPE
 from lxml import etree
 from rjsmin import jsmin as rjsmin
 
+
+def _minify_js(content):
+    """Minify JavaScript source string using rjsmin or configured native minifier."""
+    return rjsmin(content)
+
+
 from odoo import release
 from odoo.api import SUPERUSER_ID
 from odoo.http import request
@@ -889,7 +895,7 @@ class JavascriptAsset(WebAsset):
             content = cache.get(cache_key)
             if content is not None:
                 return content
-        content = self.with_header(rjsmin(self.content))
+        content = self.with_header(_minify_js(self.content))
         if cache_key:
             cache[cache_key] = content
         return content

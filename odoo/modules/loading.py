@@ -245,8 +245,9 @@ def load_module_graph(
             env['ir.model.fields']._reflect_field_groups(models_to_reflect_fields)
 
             # Update translations for all installed languages
-            overwrite = tools.config["overwrite_existing_translations"]
-            module._update_translations(overwrite=overwrite)
+            if not tools.config.get("skip_translations"):
+                overwrite = tools.config["overwrite_existing_translations"]
+                module._update_translations(overwrite=overwrite)
 
         if not package.test_data and tools.config['test_enable'] and not tools.config['upgrade_path'] and all(p.test_data for p in package.depends):
             _logger.warning('No test data loaded in module %s, tests may not work properly. '
