@@ -51,8 +51,8 @@ pipeline: {
 				curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact
 				curl -fsSL "$base/enve-linux-x86_64" -o bin/linux-x86_64/enve
 				curl -fsSL "$base/enact-ebpf-loader-linux-x86_64" -o bin/linux-x86_64/enact-ebpf-loader
-				curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/odoo-scope
-				chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/odoo-scope
+				curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/linux-x86_64/odoo-scope
+				chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/linux-x86_64/odoo-scope
 				"""
 		}
 		allow_broad: branch_prefixes: ["mirror-broad/"]

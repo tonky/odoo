@@ -511,14 +511,14 @@ jobs:
         curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-linux-x86_64" -o bin/linux-x86_64/enve & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-linux-x86_64" -o bin/linux-x86_64/enact-ebpf-loader & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/odoo-scope & _enact_fetch_p4=$!
+        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/linux-x86_64/odoo-scope & _enact_fetch_p4=$!
         _enact_fetch_rc=0
         wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
         [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/odoo-scope
+        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/linux-x86_64/odoo-scope
     - name: Install committed enact & enve builds
       run: |
         P="$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/^darwin$/macos/')-$(uname -m | sed 's/^arm64$/aarch64/')"
@@ -1032,6 +1032,10 @@ jobs:
           fi
           expected_scopes_json=$(printf '%s' "$recorded_scopes" | tr ',' '\n' | awk 'NF' | jq -R . | jq -cs 'unique')
           idle_scopes_json=$(printf '%s' "$idle_scopes" | tr ',' '\n' | awk 'NF' | jq -R . | jq -cs 'unique')
+          expected_recorders_json="${ENACT_GATE_EXPECTED_RECORDERS:-}"
+          [ -n "$expected_recorders_json" ] || expected_recorders_json='[]'
+          scope_recorders_json="${ENACT_GATE_SCOPE_RECORDERS:-}"
+          [ -n "$scope_recorders_json" ] || scope_recorders_json='{}'
           jq -n \
             --argjson run_id "${GITHUB_RUN_ID}" \
             --argjson run_attempt "${GITHUB_RUN_ATTEMPT:-1}" \
@@ -1042,7 +1046,9 @@ jobs:
             --argjson tested_parents "$tested_parents" \
             --argjson expected_scopes "$expected_scopes_json" \
             --argjson idle_scopes "$idle_scopes_json" \
-            '{run_id: $run_id, run_attempt: $run_attempt, head_sha: $head_sha, selection_artifact_id: $selection_artifact_id, selection_artifact_digest: $selection_artifact_digest, tested_tree_sha: $tested_tree_sha, tested_parents: $tested_parents, expected_scopes: $expected_scopes, idle_scopes: $idle_scopes, expected_recorders: []}' \
+            --argjson expected_recorders "$expected_recorders_json" \
+            --argjson scope_recorders "$scope_recorders_json" \
+            '($expected_scopes | reduce .[] as $s ({}; ([($scope_recorders | to_entries[] | select(.key as $k | $s == $k or ($s | startswith($k + "-"))))] | sort_by(-(.key | length)) | .[0].value // []) as $recs | if ($recs | length) > 0 then .[$s] = $recs else . end)) as $by_scope | {run_id: $run_id, run_attempt: $run_attempt, head_sha: $head_sha, selection_artifact_id: $selection_artifact_id, selection_artifact_digest: $selection_artifact_digest, tested_tree_sha: $tested_tree_sha, tested_parents: $tested_parents, expected_scopes: $expected_scopes, idle_scopes: $idle_scopes, expected_recorders: $expected_recorders, expected_recorders_by_scope: $by_scope}' \
             > "${RUNNER_TEMP}/enact-gate-attestation.json"
         fi
         echo "enact-gate: all required stages passed"
@@ -1050,8 +1056,10 @@ jobs:
         ENACT_GATE_DETECT_RESULT: ${{ needs.detect.result }}
         ENACT_GATE_EMPTY_PLAN: ${{ needs.detect.outputs.empty_plan }}
         ENACT_GATE_EXPECTED: ${{ needs.detect.outputs.gate_expected }}
+        ENACT_GATE_EXPECTED_RECORDERS: "[]"
         ENACT_GATE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         ENACT_GATE_REQUIRE_FOOTPRINTS: ${{ (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != github.event.repository.default_branch || github.event_name == 'workflow_dispatch' && inputs.warm_reach == 'true' && inputs.control_pin_required != 'true' && github.ref_name == github.event.repository.default_branch) && 'true' || 'false' }}
+        ENACT_GATE_SCOPE_RECORDERS: "{}"
         ENACT_GATE_STAGE_0_RESULT: ${{ needs.preflight.result }}
         ENACT_GATE_STAGE_1_RESULT: ${{ needs.test.result }}
         GH_TOKEN: ${{ github.token }}
@@ -2785,14 +2793,14 @@ jobs:
         curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-linux-x86_64" -o bin/linux-x86_64/enve & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-linux-x86_64" -o bin/linux-x86_64/enact-ebpf-loader & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/odoo-scope & _enact_fetch_p4=$!
+        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/linux-x86_64/odoo-scope & _enact_fetch_p4=$!
         _enact_fetch_rc=0
         wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
         [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/odoo-scope
+        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/linux-x86_64/odoo-scope
     - name: Install committed enact & enve builds
       run: |
         P="$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/^darwin$/macos/')-$(uname -m | sed 's/^arm64$/aarch64/')"
@@ -3388,14 +3396,14 @@ jobs:
         curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-linux-x86_64" -o bin/linux-x86_64/enve & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-linux-x86_64" -o bin/linux-x86_64/enact-ebpf-loader & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/odoo-scope & _enact_fetch_p4=$!
+        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/linux-x86_64/odoo-scope & _enact_fetch_p4=$!
         _enact_fetch_rc=0
         wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
         [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/odoo-scope
+        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/linux-x86_64/odoo-scope
     - name: Install committed enact & enve builds
       run: |
         P="$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/^darwin$/macos/')-$(uname -m | sed 's/^arm64$/aarch64/')"
@@ -3835,14 +3843,14 @@ jobs:
         curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-linux-x86_64" -o bin/linux-x86_64/enve & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-linux-x86_64" -o bin/linux-x86_64/enact-ebpf-loader & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/odoo-scope & _enact_fetch_p4=$!
+        curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/linux-x86_64/odoo-scope & _enact_fetch_p4=$!
         _enact_fetch_rc=0
         wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
         wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
         [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/odoo-scope
+        chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/linux-x86_64/odoo-scope
     - name: Install committed enact & enve builds
       run: |
         P="$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/^darwin$/macos/')-$(uname -m | sed 's/^arm64$/aarch64/')"

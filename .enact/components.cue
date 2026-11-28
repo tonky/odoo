@@ -87,7 +87,7 @@ pipeline: schema.#Pipeline & {
 			".weblate.json", ".gitignore", ".git-blame-ignore-revs", "debian/**",
 			"skills/**", "addons/mrp_subcontracting_repair/i18n/**",
 		]
-		hooks: post: ["bin/odoo-scope sparse -c {component_root}"]
+		hooks: post: ["helpers/odoo-scope.sh sparse -c {component_root}"]
 	}
 	components: {
 		for addon, meta in _addons {

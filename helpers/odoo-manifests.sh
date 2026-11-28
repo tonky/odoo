@@ -4,4 +4,4 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ "$(git -C "${root}" config --bool core.sparseCheckout || true)" = true ] || exit 0
-exec "${root}/bin/odoo-scope" --repo-root "${root}" manifests
+exec "${root}/helpers/odoo-scope.sh" --repo-root "${root}" manifests
