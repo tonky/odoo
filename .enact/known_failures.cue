@@ -18,6 +18,9 @@ _addons: {
 	account_edi_ubl_cii: {
 		known_failures: [
 			{test: "CiiExportFacturXFR.test_invoice_deferred_dates", reason: "writes deferred_start_date and deferred_end_date on account.move.line, which only enterprise's account_accountant defines (ValueError)"},
+			{test: "CiiExportFacturXFR.test_invoice_deferred_dates_with_delivery_date", reason: "writes deferred_start_date and deferred_end_date on account.move.line, which only enterprise's account_accountant defines (ValueError)"},
+			{test: "CiiExportFacturXFR.test_invoice_deferred_dates_on_some_lines", reason: "writes deferred_start_date and deferred_end_date on account.move.line, which only enterprise's account_accountant defines (ValueError)"},
+			{test: "CiiExportFacturXFR.test_invoice_deferred_dates_on_some_lines_with_delivery_date", reason: "writes deferred_start_date and deferred_end_date on account.move.line, which only enterprise's account_accountant defines (ValueError)"},
 			{test: "TestUblImportBis3InvoiceBEAutoGeneratePDF.test_import_invoice_auto_generate_pdf", reason: "renders the invoice PDF with force_report_rendering: on darwin the env has no wkhtmltopdf (UserError; qtwebkit is Linux-only in nixpkgs); kept global until enact supports platform-scoped not_run"},
 		]
 		not_run: [{tests: ["addons/account_edi_ubl_cii/tests/test_ubl_import_bis3_invoice_be_auto_generate_pdf.py"], reason: "its only test is a known upstream failure on darwin (known_failures.cue), tagged out"}]

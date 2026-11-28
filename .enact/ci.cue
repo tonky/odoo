@@ -46,20 +46,24 @@ pipeline: {
 			inputs: [".enact/ci.cue"]
 			fetch: """
 				set -euo pipefail
-				mkdir -p bin/linux-x86_64
+				case "$(uname -m)" in
+				  aarch64|arm64) P=linux-aarch64 ;;
+				  *) P=linux-x86_64 ;;
+				esac
+				mkdir -p "bin/$P"
 				base="https://github.com/tonky/odoo/releases/download/enact-bin-62820c4e7448f4a1"
-				curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact
-				curl -fsSL "$base/enve-linux-x86_64" -o bin/linux-x86_64/enve
-				curl -fsSL "$base/enact-ebpf-loader-linux-x86_64" -o bin/linux-x86_64/enact-ebpf-loader
-				curl -fsSL "$base/odoo-scope-linux-x86_64" -o bin/linux-x86_64/odoo-scope
-				chmod +x bin/linux-x86_64/enact bin/linux-x86_64/enve bin/linux-x86_64/enact-ebpf-loader bin/linux-x86_64/odoo-scope
+				curl -fsSL "$base/enact-$P" -o "bin/$P/enact"
+				curl -fsSL "$base/enve-$P" -o "bin/$P/enve"
+				curl -fsSL "$base/enact-ebpf-loader-$P" -o "bin/$P/enact-ebpf-loader"
+				curl -fsSL "$base/odoo-scope-$P" -o "bin/$P/odoo-scope"
+				chmod +x "bin/$P/enact" "bin/$P/enve" "bin/$P/enact-ebpf-loader" "bin/$P/odoo-scope"
 				"""
 		}
 		allow_broad: branch_prefixes: ["mirror-broad/"]
 		budget: {enforce: false, untraced_tests: 100, wall_minutes: 30}
 		diagnostic_paths: ["${{ runner.temp }}/odoo_tests/**/*.png", "${{ runner.temp }}/odoo_tests/*/chrome_logs/*"]
 		workers: {
-			standard: {
+			github: {
 				preset:             "github-public"
 				labels:             ["ubuntu-26.04"]
 				quota_group:        "github-public"
@@ -69,6 +73,65 @@ pipeline: {
 				setup_overhead_sec: 80
 				throughput:         0.75
 				timeout_minutes:    90
+			}
+			"mac1": {
+				labels:          ["self-hosted", "Linux", "ARM64", "tonky-ci"]
+				host_id:         "mac1"
+				tier:            "dedicated"
+				available:       1
+				cost_per_min:    0.010
+				throughput:      1.35
+				timeout_minutes: 90
+				pool: {
+					cpus:      16
+					memory_mb: 36864
+					quantization: {
+						label_prefix:       "tonky-ci"
+						cpu_step:           1
+						memory_step_mb:     1024
+						runtime_reserve_mb: 2048
+						min: {cpus: 1, memory_mb: 4096}
+						max: {cpus: 6, memory_mb: 13312}
+						control: {cpus: 2, memory_mb: 6144}
+					}
+				}
+			}
+			"standard": {
+				labels:          ["self-hosted", "Linux", "X64", "tonky-ci"]
+				host_id:         "ibp8"
+				tier:            "dedicated"
+				available:       1
+				cost_per_min:    0.010
+				throughput:      1.0
+				timeout_minutes: 90
+				pool: {
+					cpus:      14
+					memory_mb: 28672
+					quantization: {
+						label_prefix:       "tonky-ci"
+						cpu_step:           1
+						memory_step_mb:     1024
+						runtime_reserve_mb: 2048
+						min: {cpus: 1, memory_mb: 4096}
+						max: {cpus: 6, memory_mb: 13312}
+						control: {cpus: 2, memory_mb: 6144}
+					}
+				}
+			}
+			l7: {
+				labels: ["self-hosted", "Linux", "X64", "tonky-ci"], host_id: "l7", tier: "dedicated", available: 1, cost_per_min: 0.006, throughput: 0.95, timeout_minutes: 90
+				pool: {
+					cpus: 16, memory_mb: 13312
+					quantization: {
+						label_prefix:       "tonky-ci"
+						cpu_step:           1
+						memory_step_mb:     1024
+						runtime_reserve_mb: 2048
+						min: {cpus: 1, memory_mb: 4096}
+						max: {cpus: 8, memory_mb: 8192}
+						control: {cpus: 2, memory_mb: 6144}
+					}
+				}
 			}
 		}
 	}
