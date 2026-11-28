@@ -1,3 +1,4 @@
+# enact protected-branch 0-reverse-dep leaf canary
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import datetime
