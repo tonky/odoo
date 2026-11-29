@@ -100,6 +100,7 @@ pipeline: schema.#Pipeline & {
 				workspace_scope: include: list.Concat([
 					_templates[meta.template].addon_dirs,
 					[if addon == "account" {"addons/account_edi_proxy_client"}],
+					[if addon == "account" {"addons/sale"}],
 					[if addon == "stock_delivery" {"addons/sale_management"}],
 					[if addon == "stock_delivery" {"addons/sale_pdf_quote_builder"}],
 				])

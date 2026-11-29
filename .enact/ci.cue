@@ -43,6 +43,7 @@ pipeline: {
 			branch:     "enact"
 		}
 		binaries: {
+			dest:   "job_local"
 			inputs: [".enact/ci.cue"]
 			fetch: """
 				set -euo pipefail
@@ -50,13 +51,14 @@ pipeline: {
 				  aarch64|arm64) P=linux-aarch64 ;;
 				  *) P=linux-x86_64 ;;
 				esac
-				mkdir -p "bin/$P"
-				base="https://github.com/tonky/odoo/releases/download/enact-bin-7bf3b4dff3a4409e"
-				curl -fsSL "$base/enact-$P" -o "bin/$P/enact"
-				curl -fsSL "$base/enve-$P" -o "bin/$P/enve"
-				curl -fsSL "$base/enact-ebpf-loader-$P" -o "bin/$P/enact-ebpf-loader"
-				curl -fsSL "$base/odoo-scope-$P" -o "bin/$P/odoo-scope"
-				chmod +x "bin/$P/enact" "bin/$P/enve" "bin/$P/enact-ebpf-loader" "bin/$P/odoo-scope"
+				dest="${ENACT_BINARIES_DIR:-bin}/$P"
+				mkdir -p "$dest"
+				base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+				curl -fsSL "$base/enact-$P" -o "$dest/enact"
+				curl -fsSL "$base/enve-$P" -o "$dest/enve"
+				curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"
+				curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope"
+				chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
 				"""
 		}
 		allow_broad: branch_prefixes: ["mirror-broad/"]

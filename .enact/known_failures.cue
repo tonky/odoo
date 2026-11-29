@@ -14,6 +14,16 @@ _addons: [string]: known_failures: *[] | [...#KnownFailure]
 _addons: {
 	account: known_failures: [
 		{test: "TestAccountEarlyPaymentDiscount.test_invoice_report_without_invoice_date", os: "darwin", reason: "renders the invoice PDF with force_report_rendering: on darwin the env has no wkhtmltopdf (UserError; qtwebkit is Linux-only in nixpkgs), where odoo's other report tests skip"},
+		{test: "TestSequenceMixin.test_journal_sequence_format", reason: "[upstream-code, provenance=c9103a6a10/odoo#270582, expiry=next-upstream-pin] sequence_mixin.py len(start_year) typo causes JRNL/2015-16/00003 instead of rolling to JRNL/2016-17/00001 (board 068/070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_canceled_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_mixed_payments", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_reconciled_payments", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_full_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_overpayment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_partial_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_partial_payment_other_currency", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_wizard_amount_after_partial_payment_and_early_discount_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+		{test: "TestAccountMoveOutInvoiceOnchanges.test_wizard_amount_early_payment_discount", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
 	]
 	account_edi_ubl_cii: {
 		known_failures: [
@@ -66,10 +76,16 @@ _addons: {
 		known_failures: [{test: "TestUi.test_l10n_ch_pos_pay_later_invoice_has_bank_partner", reason: "writes res.partner's contact_address_complete, which no addon at the pin defines (KeyError)"}]
 		not_run: [{tests: ["addons/l10n_ch_pos/tests/test_frontend.py"], reason: "its only test is a known upstream failure (known_failures.cue), tagged out"}]
 	}
+	l10n_dk: known_failures: [
+		{test: "TestUBLDKOIOUBL21.test_oioubl_export_import_with_discount", reason: "[upstream-unverified, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (tax_ids [136] != [135]; board 070/071)"},
+	]
 	l10n_fr_account: {
 		known_failures: [{test: "TestFrTaxReport.test_t_taxes_balance_check_no_warning", reason: "calls account.report.get_options, which only enterprise's account_reports defines (AttributeError)"}]
 		not_run: [{tests: ["addons/l10n_fr_account/tests/test_fr_tax_report.py"], reason: "its only test is a known upstream failure (known_failures.cue), tagged out"}]
 	}
+	l10n_hr_edi: known_failures: [
+		{test: "TestHrEdiFlowsMocked.test_20_receive_invoice", reason: "[upstream-unverified, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (line name 'Pedal Bin' != False; board 070/071)"},
+	]
 	l10n_tw_edi_ecpay_pos: {
 		known_failures: [{test: "L10nTWITestEdiPosOrderUI", reason: "each of its tours fails as the POS opens: the new order's setup reads is_company of an undefined partner (UncaughtTypeError)"}]
 		not_run: [{tests: ["addons/l10n_tw_edi_ecpay_pos/tests/test_edi_pos_order_ui.py"], reason: "its only class is a known upstream failure (known_failures.cue), tagged out"}]
