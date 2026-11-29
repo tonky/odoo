@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
-      ENACT_BIN_TAG: enact-bin-15f32f4eff208bf3
-      ENACT_BIN_SHA256: d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82
-      ENACT_WORKFLOW_SHA256: sha256:f57cb95017c2c1cc63d199ba81c537045445dcccbb795772f731c036d1935413
+      ENACT_BIN_TAG: enact-bin-48275abc6d7fce7c
+      ENACT_BIN_SHA256: 7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9
+      ENACT_WORKFLOW_SHA256: sha256:dcaaabd8473068f4f2c80a096c6fc0ae517f6a39c571f8bfba06765efd4c236f
     steps:
       - name: Fetch and verify enact binary
         timeout-minutes: 5
@@ -102,7 +102,7 @@ jobs:
           run_id=$(printf '%s' "$run_entry" | jq -r '.id')
           run_attempt=$(printf '%s' "$run_entry" | jq -r '.run_attempt')
 
-          jobs_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/attempts/${run_attempt}/jobs?per_page=100")
+          jobs_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/attempts/${run_attempt}/jobs?per_page=30")
           gate_ok=$(printf '%s' "$jobs_json" | jq -s '[.[].jobs[] | select(.name == "enact-gate" and .conclusion == "success")] | length')
           if [ "${gate_ok:-0}" -ne 1 ]; then
             echo "::error::enact-promote: run ${run_id} attempt ${run_attempt} expected 1 green enact-gate job, got ${gate_ok:-0}" >&2

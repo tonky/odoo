@@ -521,14 +521,14 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="c85d76e9d55542ec917e0a84bd586585054bf237a8fc81a89df1a1b81e4f70d4"
+            S_enact="2b736787368b917e5ac637324ad7f1aa40775c424ce3b76a876f1c20142a5d7f"
             S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
             S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
             ;;
           *)
             P=linux-x86_64
-            S_enact="d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82"
+            S_enact="7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9"
             S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
             S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
             S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -536,7 +536,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-15f32f4eff208bf3"
+        tag="enact-bin-48275abc6d7fce7c"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -1016,6 +1016,46 @@ jobs:
             fi
           fi
         fi
+        gh_api_retry() {
+          local _gh_attempt=1
+          local _gh_max=5
+          local _gh_delay="${ENACT_GH_API_RETRY_BASE_SLEEP:-2}"
+          local _gh_rate_delay="${ENACT_GH_API_RATE_LIMIT_SLEEP:-60}"
+          local _gh_out _gh_err _gh_rc _gh_sleep _gh_retryable
+          while true; do
+            _gh_out=$(mktemp)
+            _gh_err=$(mktemp)
+            if gh api "$@" >"$_gh_out" 2>"$_gh_err"; then
+              if [ -s "$_gh_err" ]; then
+                cat "$_gh_err" >&2
+              fi
+              cat "$_gh_out"
+              rm -f "$_gh_out" "$_gh_err"
+              return 0
+            else
+              _gh_rc=$?
+              if [ -s "$_gh_err" ]; then
+                cat "$_gh_err" >&2
+              fi
+              _gh_retryable=0
+              _gh_sleep="$_gh_delay"
+              if grep -Fq 'HTTP 429' "$_gh_err" || { grep -Fq 'HTTP 403' "$_gh_err" && grep -iFq 'rate limit' "$_gh_err"; }; then
+                _gh_retryable=1
+                _gh_sleep="$_gh_rate_delay"
+              elif grep -Eq 'HTTP 5[0-9]{2}' "$_gh_err" || grep -iEq 'stream error|connection reset|EOF|timeout|TLS handshake|temporary failure' "$_gh_err"; then
+                _gh_retryable=1
+              fi
+              rm -f "$_gh_out" "$_gh_err"
+              if [ "$_gh_retryable" -ne 1 ] || [ "$_gh_attempt" -ge "$_gh_max" ]; then
+                return "$_gh_rc"
+              fi
+              echo "::warning::gh api failed (exit ${_gh_rc}, attempt ${_gh_attempt}/${_gh_max}); retrying in ${_gh_sleep}s..." >&2
+              sleep "$_gh_sleep"
+              _gh_delay=$((_gh_delay * 2))
+              _gh_attempt=$((_gh_attempt + 1))
+            fi
+          done
+        }
         artifacts_json=""
         recorded_scopes=""
         idle_scopes=""
@@ -1031,14 +1071,14 @@ jobs:
             observed_fp_arts_raw="$ENACT_GATE_OBSERVED_SHARDS"
             observed_nodelta_arts_raw=""
           else
-            jobs_json=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100") || {
+            jobs_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=30") || {
               echo "::error::enact-gate: failed to query run attempt jobs for shard receipt verification" >&2
               exit 1
             }
             observed_raw=$(printf '%s' "$jobs_json" | jq -rs '[.[].jobs[]? | select(.conclusion == "success") | .steps[]? | select(.conclusion == "success") | .name | capture("\\[telemetry-(?<scope>[^\\]]+)\\]")? | .scope] | unique | join(",")')
             observed_fp_steps_raw=$(printf '%s' "$jobs_json" | jq -rs '[.[].jobs[]? | select(.conclusion == "success") | select(any(.steps[]?; .name == "Upload Recorded Footprints" and .conclusion == "success")) | .steps[]? | select(.conclusion == "success") | .name | capture("\\[telemetry-(?<scope>[^\\]]+)\\]")? | .scope] | unique | join(",")')
             if [ "${ENACT_GATE_REQUIRE_FOOTPRINTS:-false}" = "true" ] && [ -n "$expected_recording_shards" ]; then
-              artifacts_json=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100") || {
+              artifacts_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100") || {
                 echo "::error::enact-gate: failed to query run artifacts for footprint verification" >&2
                 exit 1
               }
@@ -1102,7 +1142,7 @@ jobs:
         fi
         if [ -n "${RUNNER_TEMP:-}" ] && [ -n "${GITHUB_RUN_ID:-}" ] && [ "${ENACT_GATE_OBSERVED_SHARDS+set}" != "set" ]; then
           if [ -z "$artifacts_json" ]; then
-            artifacts_json=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100") || {
+            artifacts_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100") || {
               echo "::error::enact-gate: failed to query run artifacts for gate attestation" >&2
               exit 1
             }
@@ -2902,14 +2942,14 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="c85d76e9d55542ec917e0a84bd586585054bf237a8fc81a89df1a1b81e4f70d4"
+            S_enact="2b736787368b917e5ac637324ad7f1aa40775c424ce3b76a876f1c20142a5d7f"
             S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
             S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
             ;;
           *)
             P=linux-x86_64
-            S_enact="d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82"
+            S_enact="7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9"
             S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
             S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
             S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -2917,7 +2957,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-15f32f4eff208bf3"
+        tag="enact-bin-48275abc6d7fce7c"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -3579,14 +3619,14 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="c85d76e9d55542ec917e0a84bd586585054bf237a8fc81a89df1a1b81e4f70d4"
+            S_enact="2b736787368b917e5ac637324ad7f1aa40775c424ce3b76a876f1c20142a5d7f"
             S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
             S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
             ;;
           *)
             P=linux-x86_64
-            S_enact="d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82"
+            S_enact="7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9"
             S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
             S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
             S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -3594,7 +3634,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-15f32f4eff208bf3"
+        tag="enact-bin-48275abc6d7fce7c"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -4275,14 +4315,14 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="c85d76e9d55542ec917e0a84bd586585054bf237a8fc81a89df1a1b81e4f70d4"
+            S_enact="2b736787368b917e5ac637324ad7f1aa40775c424ce3b76a876f1c20142a5d7f"
             S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
             S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
             ;;
           *)
             P=linux-x86_64
-            S_enact="d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82"
+            S_enact="7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9"
             S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
             S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
             S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -4290,7 +4330,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-15f32f4eff208bf3"
+        tag="enact-bin-48275abc6d7fce7c"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -6467,14 +6507,14 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="c85d76e9d55542ec917e0a84bd586585054bf237a8fc81a89df1a1b81e4f70d4"
+            S_enact="2b736787368b917e5ac637324ad7f1aa40775c424ce3b76a876f1c20142a5d7f"
             S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
             S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
             ;;
           *)
             P=linux-x86_64
-            S_enact="d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82"
+            S_enact="7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9"
             S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
             S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
             S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -6482,7 +6522,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-15f32f4eff208bf3"
+        tag="enact-bin-48275abc6d7fce7c"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {

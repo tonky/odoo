@@ -188,7 +188,7 @@ _addons: {
 		{test: "TestSnippets.test_snippet_popup_esc", reason: "snippet_popup_esc tour times out waiting for iframe editor preview in headless Chrome"},
 		{test: "TestSnippets.test_cookie_bar_updates_gtag_consent", reason: "cookie_bar_updates_gtag_consent tour times out waiting for iframe editor preview in headless Chrome"},
 		{test: "TestSnippets.test_shape_color_sync_with_theme_color", reason: "shape_color_sync_with_theme_color tour times out waiting for iframe editor preview in headless Chrome"},
-		{test: "TestUi.test_17_website_edit_menus", reason: "[upstream-code, base=bb83296d, expiry=next-upstream-pin] ToolbarPlugin._updateToolbar checks !this.document.isConnected (still true on detached iframe) while defaultView is null, crashing getComputedStyle after menu-save iframe reload (confirmed on protected base bb83296d blob e736e657, board 440/539/541)"},
+		{test: "TestUi.test_17_website_edit_menus", reason: "[upstream-race, ci-intermittent, guard-repro=541, base=bb83296d, expiry=next-upstream-pin] ToolbarPlugin._updateToolbar checks !this.document.isConnected (still true on detached iframe) while defaultView is null, crashing getComputedStyle after menu-save iframe reload (recurring CI intermittent, deterministic Chrome 151 guard repro on identical base blob e736e657, board 440/539/541/546)"},
 	]
 	website_sale: {
 		known_failures: [
