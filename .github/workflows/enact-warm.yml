@@ -1744,7 +1744,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!

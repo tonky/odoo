@@ -521,7 +521,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -1117,7 +1117,7 @@ jobs:
         path: ${{ runner.temp }}/enact-gate-attestation.json
         retention-days: "30"
   preflight:
-    name: "Stage: Preflight [enact-prefer=ibp8;wait=15]"
+    name: "Stage: Preflight [enact-prefer=l7;wait=15]"
     env:
       ENACT_OBSERVATIONS_ENABLED: "1"
     permissions:
@@ -2845,7 +2845,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -3472,7 +3472,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -3936,7 +3936,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -4024,9 +4024,9 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
-          key: templates-1-${{ runner.os }}-${{ github.sha }}
+          key: templates-2-${{ runner.os }}-${{ github.sha }}
           path: .enact/state/templates
-          restore-keys: templates-1-${{ runner.os }}-
+          restore-keys: templates-2-${{ runner.os }}-
       - name: Download the Reach Map
         id: reach-download
         if: toJSON(matrix.needs_reach) != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && steps.reach-native.outputs.ready != 'true')
@@ -4348,7 +4348,7 @@ jobs:
           /tmp/.cache/pip
     - parallel:
       - name: Save Cache [Postgres template dumps]
-        if: (env.ENACT_SAVE_EVENT == 'true' && contains(format(',{0},', matrix.caches), ',templates,') && (matrix.shard_index == '' || matrix.shard_index == 1 || matrix.shard_index == '1') && (github.event_name == 'schedule' || github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-1-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && github.event_name != 'pull_request' && steps.cache_templates.outputs.cache-hit != 'true'
+        if: (env.ENACT_SAVE_EVENT == 'true' && contains(format(',{0},', matrix.caches), ',templates,') && (matrix.shard_index == '' || matrix.shard_index == 1 || matrix.shard_index == '1') && (github.event_name == 'schedule' || github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && github.event_name != 'pull_request' && steps.cache_templates.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -6078,7 +6078,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!

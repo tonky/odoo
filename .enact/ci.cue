@@ -12,7 +12,7 @@ pipeline: {
 		name:             "Postgres template dumps"
 		arch_independent: true
 		paths:            [".enact/state/templates"]
-		version:          "1"
+		version:          "2"
 		used_by: jobs: ["test", "pylint"]
 	}
 	toolchain: python: {
@@ -50,7 +50,7 @@ pipeline: {
 				esac
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
+				base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
 				curl -fsSL "$base/enact-$P" -o "$dest/enact"
 				curl -fsSL "$base/enve-$P" -o "$dest/enve"
 				curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"
@@ -90,7 +90,7 @@ pipeline: {
 						memory_step_mb:     1024
 						runtime_reserve_mb: 2048
 						min: {cpus: 1, memory_mb: 4096}
-						max: {cpus: 6, memory_mb: 13312}
+						max: {cpus: 4, memory_mb: 8192}
 						control: {cpus: 2, memory_mb: 6144}
 					}
 				}
@@ -112,7 +112,7 @@ pipeline: {
 						memory_step_mb:     1024
 						runtime_reserve_mb: 2048
 						min: {cpus: 1, memory_mb: 4096}
-						max: {cpus: 6, memory_mb: 13312}
+						max: {cpus: 4, memory_mb: 8192}
 						control: {cpus: 2, memory_mb: 6144}
 					}
 				}
@@ -127,7 +127,7 @@ pipeline: {
 						memory_step_mb:     1024
 						runtime_reserve_mb: 2048
 						min: {cpus: 1, memory_mb: 4096}
-						max: {cpus: 8, memory_mb: 8192}
+						max: {cpus: 6, memory_mb: 8192}
 						control: {cpus: 2, memory_mb: 6144}
 					}
 				}

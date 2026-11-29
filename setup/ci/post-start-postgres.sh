@@ -14,4 +14,4 @@ addon="${1:?usage: post-start-postgres.sh <addon>}"
 if [ -n "${ENACT_TEMPLATE_DIR:-}" ]; then
     export ODOO_DATA_DIR="${ENACT_TEMPLATE_DIR}"
 fi
-exec bash "$(dirname "$0")/../../helpers/odoo-runner.sh" -d "${PGDATABASE:?}" -i "${addon}" --with-demo --with-test-data --stop-after-init --log-level=warn
+exec bash "$(dirname "$0")/../../helpers/odoo-runner.sh" -d "${PGDATABASE:?}" -i "${addon}" --without-demo=true --with-test-data --stop-after-init --log-level=warn
