@@ -12,19 +12,23 @@ package replay
 _addons: [string]: known_failures: *[] | [...#KnownFailure]
 
 _addons: {
-	account: known_failures: [
-		{test: "TestAccountEarlyPaymentDiscount.test_invoice_report_without_invoice_date", os: "darwin", reason: "renders the invoice PDF with force_report_rendering: on darwin the env has no wkhtmltopdf (UserError; qtwebkit is Linux-only in nixpkgs), where odoo's other report tests skip"},
-		{test: "TestSequenceMixin.test_journal_sequence_format", reason: "[upstream-code, provenance=c9103a6a10/odoo#270582, expiry=next-upstream-pin] sequence_mixin.py len(start_year) typo causes JRNL/2015-16/00003 instead of rolling to JRNL/2016-17/00001 (board 068/070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_canceled_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_mixed_payments", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_reconciled_payments", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_full_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_overpayment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_partial_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_partial_payment_other_currency", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_wizard_amount_after_partial_payment_and_early_discount_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-		{test: "TestAccountMoveOutInvoiceOnchanges.test_wizard_amount_early_payment_discount", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
-	]
+	account: {
+		known_failures: [
+			{test: "TestAccountEarlyPaymentDiscount.test_invoice_report_without_invoice_date", os: "darwin", reason: "renders the invoice PDF with force_report_rendering: on darwin the env has no wkhtmltopdf (UserError; qtwebkit is Linux-only in nixpkgs), where odoo's other report tests skip"},
+			{test: "TestSequenceMixin.test_journal_sequence_format", reason: "[upstream-code, provenance=c9103a6a10/odoo#270582, expiry=next-upstream-pin] sequence_mixin.py len(start_year) typo causes JRNL/2015-16/00003 instead of rolling to JRNL/2016-17/00001 (board 068/070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_canceled_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_mixed_payments", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_reconciled_payments", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_full_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_overpayment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_partial_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_amount_residual_after_payments_unreconciled_partial_payment_other_currency", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_wizard_amount_after_partial_payment_and_early_discount_payment", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestAccountMoveOutInvoiceOnchanges.test_wizard_amount_early_payment_discount", reason: "[upstream-unverified, provenance=e45d5febaa/odoo#300275, base=ad6d1d92, expiry=next-upstream-pin] fails identically on clean full-tree base ad6d1d92 (in_payment vs paid; board 070/071)"},
+			{test: "TestKpiProvider", reason: "[upstream-unverified, base=ad6d1d92, expiry=next-upstream-pin] setUpClass calls moves_to_unlink._unlink_or_reverse() on demo bank statement line, blocked by account_bank_statement_line.py:520 _check_allow_unlink (reproduced on clean base ad6d1d92)"},
+		]
+		known_not_run: [{tests: ["addons/account/tests/test_kpi_provider.py"], reason: "its only class is a user-approved base-reproduced failure (known_failures.cue, base=ad6d1d92, expiry=next-upstream-pin), tagged out"}]
+	}
 	account_edi_ubl_cii: {
 		known_failures: [
 			{test: "CiiExportFacturXFR.test_invoice_deferred_dates", reason: "writes deferred_start_date and deferred_end_date on account.move.line, which only enterprise's account_accountant defines (ValueError)"},
@@ -104,6 +108,8 @@ _addons: {
 	]
 	point_of_sale: known_failures: [
 		{test: "MobileTestUi.test_combo_price_unchanged_with_lot_tracked_product", reason: "pre-existing upstream failure on 19.0 (reproduced 3/3 on base dd153b3cb4 and bc0143cc36 at 1c and 2c): step 13/23 mobile viewport lot autocomplete dropdown never mounts; desktop TestUi still runs"},
+		{test: "TestUi.test_pos_open_ui_button", reason: "[env-chrome-headless-shell, base=ad6d1d92, expiry=next-upstream-pin] chrome-headless-shell (reproduced identically on both 151.0.7922.34 and 158.0.8127.88) times out after expectUnloadPage with 2 spawned tabs in chrome_tour.js:339"},
+		{test: "MobileTestUi.test_pos_open_ui_button", reason: "[env-chrome-headless-shell, base=ad6d1d92, expiry=next-upstream-pin] chrome-headless-shell (reproduced identically on both 151.0.7922.34 and 158.0.8127.88) times out after expectUnloadPage with 2 spawned tabs in chrome_tour.js:339"},
 	]
 	pos_restaurant: known_failures: [
 		{test: "TestFrontend.test_01_pos_restaurant", reason: "tour pos_restaurant_sync, step 40: table 5 never shows on the floor map"},
