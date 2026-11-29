@@ -22,9 +22,6 @@ pipeline: {
 	}
 	ci: {
 		gate: true
-		concurrency: {
-			max_parallel_jobs: 8
-		}
 		soft_placement: {fallback_seconds: 15}
 		scheduler: {makespan_tolerance: 1.05}
 		history: {workflow: ".github/workflows/ci.yml"}
@@ -53,7 +50,7 @@ pipeline: {
 				esac
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+				base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
 				curl -fsSL "$base/enact-$P" -o "$dest/enact"
 				curl -fsSL "$base/enve-$P" -o "$dest/enve"
 				curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"

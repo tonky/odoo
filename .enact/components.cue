@@ -86,6 +86,7 @@ pipeline: schema.#Pipeline & {
 			"README.md", "CONTRIBUTING.md", "COPYRIGHT", "LICENSE", "SECURITY.md",
 			".weblate.json", ".gitignore", ".git-blame-ignore-revs", "debian/**",
 			"skills/**", "addons/mrp_subcontracting_repair/i18n/**",
+			"18.0-ubl-remove-tolerance-las",
 		]
 		hooks: post: ["helpers/odoo-scope.sh sparse -c {component_root}"]
 	}
@@ -118,7 +119,7 @@ pipeline: schema.#Pipeline & {
 					}
 				}
 				let _isHeavy = strings.HasPrefix(addon, "pos_") || list.Contains([
-					"base", "web", "mail", "account", "sale", "point_of_sale", "website", "website_sale",
+					"base", "web", "mail", "account", "sale", "point_of_sale", "website", "website_sale", "test_website",
 				], addon)
 				let _res = [if _isHeavy {{cpus: 2.0, memory_mb: 3072}}, {cpus: 1.0, memory_mb: 2048}][0]
 				resources: _res

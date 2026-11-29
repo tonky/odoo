@@ -129,6 +129,9 @@ _addons: {
 		known_failures: [{test: "TestImportFiles.test_import_quotation_template_xls", reason: "the import template's customer on S00003 is 'Deco Addict', a demo partner the pin renamed (base res_partner_2 is 'Acme Corporation'): no matching record"}]
 		not_run: [{tests: ["addons/sale/tests/test_import_files.py"], reason: "its only test is a known upstream failure (known_failures.cue), tagged out"}]
 	}
+	test_mass_mailing: known_failures: [
+		{test: "TestMailingListMerge.test_mailing_list_merge", reason: "[upstream-code, base=644967a2, expiry=next-upstream-pin] SQL NOT IN (SELECT email FROM mail_blacklist WHERE active = TRUE) evaluates NULL for phone-only contact when mass_mailing demo blacklist row exists (board 404)"},
+	]
 	test_website_modules: known_failures: [
 		{test: "TestWebsiteAllPerformance.test_perf_sql_queries_shop", reason: "_check_url_hot_query('/shop'): 55 queries run, the test expects 56 (product_ribbon query count differs by 1 with demo data)"},
 		{test: "TestWebsiteAllPerformanceShop.test_perf_sql_queries_shop", reason: "_check_url_hot_query('/shop'): 55 queries run, the test expects 56 (product_ribbon query count differs by 1 with demo data)"},

@@ -521,7 +521,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -2845,7 +2845,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -3472,7 +3472,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -3936,7 +3936,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
@@ -4356,9 +4356,15 @@ jobs:
           path: .enact/state/templates
   warm-hosted-caches:
     name: Warm Hosted L1 Caches
+    permissions:
+      actions: write
+      contents: read
     if: ${{ github.event_name != 'pull_request' && (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch' && inputs.seed_caches == 'true') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    concurrency:
+      group: warm-l1-linux-x64
+      cancel-in-progress: false
     steps:
     - name: Probe Runner Caches
       id: runner_caches
@@ -6072,7 +6078,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-fe1607b531c42b88"
+        base="https://github.com/tonky/odoo/releases/download/enact-bin-2b4af3840ed43e3d"
         curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
         curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
         curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
