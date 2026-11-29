@@ -165,6 +165,7 @@ pipeline: schema.#Pipeline & {
 						]
 					}
 					recorder:         "own"
+					recorded_by:      ["enact_footprint.py"]
 					record_resources: _res
 					let excluded = strings.Join([for f in meta.known_failures if f.os == "all" {",-/\(addon):\(f.test)"}], "")
 					let darwin_excluded = strings.Join([for f in meta.known_failures if f.os == "darwin" {",-/\(addon):\(f.test)"}], "")

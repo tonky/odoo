@@ -20,8 +20,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
-      ENACT_BIN_TAG: enact-bin-62820c4e7448f4a1
-      ENACT_BIN_SHA256: c3cb74ad729326c3c5348d03d8b3d39969a3308f0df017d2b77725ddbb1267c8
+      ENACT_BIN_TAG: enact-bin-7bf3b4dff3a4409e
+      ENACT_BIN_SHA256: 0c053beba6837aad0892bc85c0b357cdb88e92f8be8897c57fa157799159d02c
+      ENACT_WORKFLOW_SHA256: sha256:142d106e4cc5f1b49405ad739ccdfd4e28666b5d842fe561010c15f8b3c4f2f8
     steps:
       - name: Fetch and verify enact binary
         timeout-minutes: 5
@@ -56,12 +57,24 @@ jobs:
               --jq '[.[] | select(.merged_at != null)] | first | .head.sha // empty')
           fi
           if [ -z "$pr_head_sha" ]; then
-            echo "::error::enact-promote: cannot resolve merged PR head SHA for ${GITHUB_SHA}" >&2
-            exit 1
+            echo "enact-promote: no merged PR head SHA for ${GITHUB_SHA}; deferring bootstrap disposition check to promote-pr --allow-bootstrap-no-pr"
+            exit 0
           fi
 
-          runs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${pr_head_sha}&event=pull_request&status=completed&per_page=100")
-          run_entry=$(printf '%s' "$runs_json" | jq -c '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and .conclusion == "success")] | sort_by(.run_number, .run_attempt) | last // empty')
+          run_entry=""
+          for attempt_i in $(seq 1 10); do
+            runs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${pr_head_sha}&event=pull_request&per_page=100")
+            run_entry=$(printf '%s' "$runs_json" | jq -c '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and .status == "completed" and .conclusion == "success")] | sort_by(.run_number, .run_attempt) | last // empty')
+            if [ -n "$run_entry" ]; then
+              break
+            fi
+            in_flight=$(printf '%s' "$runs_json" | jq -r '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and (.status == "in_progress" or .status == "queued"))] | length')
+            if [ "${in_flight:-0}" -eq 0 ] || [ "$attempt_i" -eq 10 ]; then
+              break
+            fi
+            echo "enact-promote: waiting for in-progress .github/workflows/ci.yml run on ${pr_head_sha} (attempt ${attempt_i}/10)..."
+            sleep 10
+          done
           if [ -z "$run_entry" ]; then
             echo "::error::enact-promote: no green .github/workflows/ci.yml pull_request run found for PR head ${pr_head_sha}" >&2
             exit 1
@@ -133,4 +146,7 @@ jobs:
             --merge-sha "${{ github.sha }}" \
             --branch enact \
             --repo "${{ github.repository }}" \
+            --workflow-path .github/workflows/ci.yml \
+            --workflow-sha256 "${ENACT_WORKFLOW_SHA256}" \
+            --allow-bootstrap-no-pr \
             --gate-attestation "${RUNNER_TEMP}/enact-gate-attestation.json"

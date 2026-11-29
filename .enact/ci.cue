@@ -51,7 +51,7 @@ pipeline: {
 				  *) P=linux-x86_64 ;;
 				esac
 				mkdir -p "bin/$P"
-				base="https://github.com/tonky/odoo/releases/download/enact-bin-62820c4e7448f4a1"
+				base="https://github.com/tonky/odoo/releases/download/enact-bin-7bf3b4dff3a4409e"
 				curl -fsSL "$base/enact-$P" -o "bin/$P/enact"
 				curl -fsSL "$base/enve-$P" -o "bin/$P/enve"
 				curl -fsSL "$base/enact-ebpf-loader-$P" -o "bin/$P/enact-ebpf-loader"
