@@ -70,9 +70,9 @@ pipeline: {
 				labels:             ["ubuntu-26.04"]
 				quota_group:        "github-public"
 				tier:               "on_demand"
-				available:          8
+				available:          20
 				cost_per_min:       0
-				setup_overhead_sec: 80
+				setup_overhead_sec: 20
 				throughput:         0.75
 				timeout_minutes:    90
 			}
