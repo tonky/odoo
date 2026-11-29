@@ -22,7 +22,7 @@ jobs:
     env:
       ENACT_BIN_TAG: enact-bin-58bb60f22987f8af
       ENACT_BIN_SHA256: 17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638
-      ENACT_WORKFLOW_SHA256: sha256:1d3d3eb69db5854dd8e5960ba2b5cad2813df59fe0a7c3e85d2c10a2699693fa
+      ENACT_WORKFLOW_SHA256: sha256:deb9de9e2b319c154b87ae9328c2d7b710e8ed4c7d539a111f90b7e9fa0f314c
     steps:
       - name: Fetch and verify enact binary
         timeout-minutes: 5
@@ -51,11 +51,17 @@ jobs:
           set -euo pipefail
           gh_api_retry() {
             local attempt=1
+            local tmp_out
+            tmp_out=$(mktemp)
             while true; do
-              if gh api "$@"; then
+              : > "$tmp_out"
+              if gh api "$@" > "$tmp_out"; then
+                cat "$tmp_out"
+                rm -f "$tmp_out"
                 return 0
               fi
               if [ "$attempt" -ge 3 ]; then
+                rm -f "$tmp_out"
                 return 1
               fi
               echo "enact-promote: gh api failed (attempt ${attempt}/3), retrying..." >&2
@@ -96,16 +102,16 @@ jobs:
           run_id=$(printf '%s' "$run_entry" | jq -r '.id')
           run_attempt=$(printf '%s' "$run_entry" | jq -r '.run_attempt')
 
-          gate_ok=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/attempts/${run_attempt}/jobs?per_page=100" \
-            --jq '[.jobs[] | select(.name == "enact-gate" and .conclusion == "success")] | length')
-          if [ "${gate_ok:-0}" -lt 1 ]; then
-            echo "::error::enact-promote: run ${run_id} attempt ${run_attempt} has no green enact-gate job" >&2
+          jobs_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/attempts/${run_attempt}/jobs?per_page=100")
+          gate_ok=$(printf '%s' "$jobs_json" | jq -s '[.[].jobs[] | select(.name == "enact-gate" and .conclusion == "success")] | length')
+          if [ "${gate_ok:-0}" -ne 1 ]; then
+            echo "::error::enact-promote: run ${run_id} attempt ${run_attempt} expected 1 green enact-gate job, got ${gate_ok:-0}" >&2
             exit 1
           fi
 
           artifacts_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts?per_page=100")
           gate_art_name="enact-gate-attestation-a${run_attempt}"
-          gate_art=$(printf '%s' "$artifacts_json" | jq -c --arg name "$gate_art_name" '[.artifacts[] | select(.name == $name and (.expired | not))] | last // empty')
+          gate_art=$(printf '%s' "$artifacts_json" | jq -sc --arg name "$gate_art_name" '[.[].artifacts[] | select(.name == $name and (.expired | not))] | if length == 1 then .[0] else empty end')
           if [ -z "$gate_art" ]; then
             echo "::error::enact-promote: missing non-expired pre-merge ${gate_art_name} artifact in run ${run_id} (fail-closed)" >&2
             exit 1

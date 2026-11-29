@@ -102,6 +102,7 @@ pipeline: schema.#Pipeline & {
 					_templates[meta.template].addon_dirs,
 					[if addon == "account" {"addons/account_edi_proxy_client"}],
 					[if addon == "account" {"addons/sale"}],
+					[if addon == "l10n_es_edi_tbai_pos" {"addons/account_peppol"}],
 					[if addon == "stock_delivery" {"addons/sale_management"}],
 					[if addon == "stock_delivery" {"addons/sale_pdf_quote_builder"}],
 				])

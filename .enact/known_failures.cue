@@ -72,6 +72,9 @@ _addons: {
 		]
 		known_not_run: [{tests: ["addons/hr_holidays/tests/test_hr_holidays_tour.py"], reason: "its only test is a known upstream failure (known_failures.cue), tagged out"}]
 	}
+	hr_work_entry: known_failures: [
+		{test: "TestWorkEntryType.test_default_country_is_current_company_country", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] model field has no default in upstream source; reproduced on base 35759cd2 in both demo modes (board 464)"},
+	]
 	l10n_ch: known_failures: [
 		{test: "QRPrintTest.test_action_single_send_and_print_and_info_message", os: "darwin", reason: "renders the invoice PDF with allow_pdf_render(): on darwin the env has no wkhtmltopdf (qtwebkit is Linux-only in nixpkgs)"},
 		{test: "QRPrintTest.test_action_batch_send_and_print_and_info_message", os: "darwin", reason: "renders the invoice PDF with allow_pdf_render(): on darwin the env has no wkhtmltopdf (qtwebkit is Linux-only in nixpkgs)"},
@@ -106,6 +109,9 @@ _addons: {
 		{test: "TestMailPublicPage.test_mail_group_public_page_as_portal", reason: "tour discuss_channel_public_tour.js times out when website is installed in the template DB, as above"},
 		{test: "TestMailPublicPage.test_sidebar_in_public_page", reason: "tour sidebar_in_public_page_tour times out when website is installed in the template DB, as above"},
 	]
+	mrp: known_failures: [
+		{test: "TestMrpOrder.test_mo_without_resource_calendar", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] test role list lacks Administrator ACL for resource.calendar create; reproduced on base 35759cd2 in both demo modes (board 464)"},
+	]
 	point_of_sale: known_failures: [
 		{test: "MobileTestUi.test_combo_price_unchanged_with_lot_tracked_product", reason: "pre-existing upstream failure on 19.0 (reproduced 3/3 on base dd153b3cb4 and bc0143cc36 at 1c and 2c): step 13/23 mobile viewport lot autocomplete dropdown never mounts; desktop TestUi still runs"},
 		{test: "TestUi.test_pos_open_ui_button", reason: "[env-chrome-headless-shell, base=ad6d1d92, expiry=next-upstream-pin] chrome-headless-shell (reproduced identically on both 151.0.7922.34 and 158.0.8127.88) times out after expectUnloadPage with 2 spawned tabs in chrome_tour.js:339"},
@@ -113,6 +119,9 @@ _addons: {
 	]
 	pos_restaurant: known_failures: [
 		{test: "TestFrontend.test_01_pos_restaurant", reason: "tour pos_restaurant_sync, step 40: table 5 never shows on the floor map"},
+	]
+	pos_self_order: known_failures: [
+		{test: "TestSelfOrderMobile.test_self_order_snooze_service", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] upstream dialog redesign removed radio input targeted by tour; reproduced on base 35759cd2 in both demo modes (board 464)"},
 	]
 	project: {
 		known_failures: [
@@ -129,6 +138,15 @@ _addons: {
 		known_failures: [{test: "TestImportFiles.test_import_quotation_template_xls", reason: "the import template's customer on S00003 is 'Deco Addict', a demo partner the pin renamed (base res_partner_2 is 'Acme Corporation'): no matching record"}]
 		not_run: [{tests: ["addons/sale/tests/test_import_files.py"], reason: "its only test is a known upstream failure (known_failures.cue), tagged out"}]
 	}
+	sale_purchase: known_failures: [
+		{test: "TestSalePurchase.test_sale_purchase_forecasted_stock_without_stock", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] 25.0 != 15.0; reproduced across all 3 install-set controls on base 35759cd2 (board 468)"},
+	]
+	sale_stock: known_failures: [
+		{test: "TestAngloSaxonValuation.test_fifo_uom_computation", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] 24.0 != 12.0; reproduced across all 4 install-set and demo controls on base 35759cd2 (board 468)"},
+	]
+	sale_timesheet: known_failures: [
+		{test: "TestPortalSaleTimesheet.test_sale_timesheet_linked_to_draft_sol_portal", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] Community test sets Enterprise-only field account.analytic.line.validated; reproduced on base 35759cd2 (board 467)"},
+	]
 	test_website_modules: known_failures: [
 		{test: "TestWebsiteAllPerformance.test_perf_sql_queries_shop", reason: "_check_url_hot_query('/shop'): 55 queries run, the test expects 56 (product_ribbon query count differs by 1 with demo data)"},
 		{test: "TestWebsiteAllPerformanceShop.test_perf_sql_queries_shop", reason: "_check_url_hot_query('/shop'): 55 queries run, the test expects 56 (product_ribbon query count differs by 1 with demo data)"},

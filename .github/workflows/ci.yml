@@ -519,15 +519,31 @@ jobs:
       run: |
         set -euo pipefail
         case "$(uname -m)" in
-          aarch64|arm64) P=linux-aarch64 ;;
-          *) P=linux-x86_64 ;;
+          aarch64|arm64)
+            P=linux-aarch64
+            S_enact="5f605b98d22dea416eec5fb967460f63c388ea3458d628b0a7fd89555ca41bb1"
+            S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+            ;;
+          *)
+            P=linux-x86_64
+            S_enact="17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638"
+            S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
+            S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
+            S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+            ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
         tag="enact-bin-58bb60f22987f8af"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
-        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+        verify_dest() {
+          printf '%s  %s
+        ' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
+        }
+        if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
           mkdir -p "$cache_dir"
           (
             flock -x 9
@@ -540,6 +556,21 @@ jobs:
             done
           ) 9>"$cache_dir/.fetch.lock"
           cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+          if ! verify_dest; then
+            echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
+            curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+            curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+            curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+            curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+            _enact_fetch_rc=0
+            wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+            [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+            chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+            verify_dest
+          fi
         else
           curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
           curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
@@ -552,6 +583,7 @@ jobs:
           wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
           [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
           chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+          verify_dest
         fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
@@ -2868,15 +2900,31 @@ jobs:
       run: |
         set -euo pipefail
         case "$(uname -m)" in
-          aarch64|arm64) P=linux-aarch64 ;;
-          *) P=linux-x86_64 ;;
+          aarch64|arm64)
+            P=linux-aarch64
+            S_enact="5f605b98d22dea416eec5fb967460f63c388ea3458d628b0a7fd89555ca41bb1"
+            S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+            ;;
+          *)
+            P=linux-x86_64
+            S_enact="17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638"
+            S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
+            S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
+            S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+            ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
         tag="enact-bin-58bb60f22987f8af"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
-        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+        verify_dest() {
+          printf '%s  %s
+        ' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
+        }
+        if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
           mkdir -p "$cache_dir"
           (
             flock -x 9
@@ -2889,6 +2937,21 @@ jobs:
             done
           ) 9>"$cache_dir/.fetch.lock"
           cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+          if ! verify_dest; then
+            echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
+            curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+            curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+            curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+            curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+            _enact_fetch_rc=0
+            wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+            [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+            chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+            verify_dest
+          fi
         else
           curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
           curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
@@ -2901,6 +2964,7 @@ jobs:
           wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
           [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
           chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+          verify_dest
         fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
@@ -3512,15 +3576,31 @@ jobs:
       run: |
         set -euo pipefail
         case "$(uname -m)" in
-          aarch64|arm64) P=linux-aarch64 ;;
-          *) P=linux-x86_64 ;;
+          aarch64|arm64)
+            P=linux-aarch64
+            S_enact="5f605b98d22dea416eec5fb967460f63c388ea3458d628b0a7fd89555ca41bb1"
+            S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+            ;;
+          *)
+            P=linux-x86_64
+            S_enact="17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638"
+            S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
+            S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
+            S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+            ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
         tag="enact-bin-58bb60f22987f8af"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
-        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+        verify_dest() {
+          printf '%s  %s
+        ' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
+        }
+        if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
           mkdir -p "$cache_dir"
           (
             flock -x 9
@@ -3533,6 +3613,21 @@ jobs:
             done
           ) 9>"$cache_dir/.fetch.lock"
           cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+          if ! verify_dest; then
+            echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
+            curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+            curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+            curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+            curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+            _enact_fetch_rc=0
+            wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+            [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+            chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+            verify_dest
+          fi
         else
           curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
           curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
@@ -3545,6 +3640,7 @@ jobs:
           wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
           [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
           chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+          verify_dest
         fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
@@ -4176,15 +4272,31 @@ jobs:
       run: |
         set -euo pipefail
         case "$(uname -m)" in
-          aarch64|arm64) P=linux-aarch64 ;;
-          *) P=linux-x86_64 ;;
+          aarch64|arm64)
+            P=linux-aarch64
+            S_enact="5f605b98d22dea416eec5fb967460f63c388ea3458d628b0a7fd89555ca41bb1"
+            S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+            ;;
+          *)
+            P=linux-x86_64
+            S_enact="17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638"
+            S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
+            S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
+            S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+            ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
         tag="enact-bin-58bb60f22987f8af"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
-        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+        verify_dest() {
+          printf '%s  %s
+        ' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
+        }
+        if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
           mkdir -p "$cache_dir"
           (
             flock -x 9
@@ -4197,6 +4309,21 @@ jobs:
             done
           ) 9>"$cache_dir/.fetch.lock"
           cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+          if ! verify_dest; then
+            echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
+            curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+            curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+            curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+            curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+            _enact_fetch_rc=0
+            wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+            [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+            chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+            verify_dest
+          fi
         else
           curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
           curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
@@ -4209,6 +4336,7 @@ jobs:
           wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
           [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
           chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+          verify_dest
         fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
@@ -6335,15 +6463,31 @@ jobs:
       run: |
         set -euo pipefail
         case "$(uname -m)" in
-          aarch64|arm64) P=linux-aarch64 ;;
-          *) P=linux-x86_64 ;;
+          aarch64|arm64)
+            P=linux-aarch64
+            S_enact="5f605b98d22dea416eec5fb967460f63c388ea3458d628b0a7fd89555ca41bb1"
+            S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+            ;;
+          *)
+            P=linux-x86_64
+            S_enact="17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638"
+            S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
+            S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
+            S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+            ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
         tag="enact-bin-58bb60f22987f8af"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
-        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+        verify_dest() {
+          printf '%s  %s
+        ' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
+        }
+        if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
           mkdir -p "$cache_dir"
           (
             flock -x 9
@@ -6356,6 +6500,21 @@ jobs:
             done
           ) 9>"$cache_dir/.fetch.lock"
           cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+          if ! verify_dest; then
+            echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
+            curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+            curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+            curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+            curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+            _enact_fetch_rc=0
+            wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+            wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+            [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+            chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+            verify_dest
+          fi
         else
           curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
           curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
@@ -6368,6 +6527,7 @@ jobs:
           wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
           [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
           chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+          verify_dest
         fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
