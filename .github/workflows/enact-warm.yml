@@ -300,6 +300,7 @@ jobs:
           addons/account_debit_note
           addons/certificate
           addons/account_fleet
+          addons/l10n_be
           addons/fleet
           addons/account_hr_expense
           addons/base_geolocalize
@@ -410,7 +411,6 @@ jobs:
           addons/iot_webserial
           addons/l10n_account_edi_ubl_cii_tests
           addons/l10n_au
-          addons/l10n_be
           addons/l10n_de
           addons/l10n_din5008
           addons/l10n_fr
@@ -423,6 +423,7 @@ jobs:
           addons/l10n_gcc_invoice
           addons/l10n_ae_pos
           addons/l10n_gcc_pos
+          addons/l10n_sa
           addons/pos_online_payment
           addons/pos_partner_autocomplete
           addons/l10n_ae_ubl_pint
@@ -638,7 +639,6 @@ jobs:
           addons/l10n_rs
           addons/l10n_rs_edi
           addons/l10n_rw
-          addons/l10n_sa
           addons/l10n_sa_edi
           addons/l10n_sa_edi_pos
           addons/l10n_sa_pos
@@ -1122,6 +1122,7 @@ jobs:
           addons/account_debit_note
           addons/certificate
           addons/account_fleet
+          addons/l10n_be
           addons/fleet
           addons/account_hr_expense
           addons/base_geolocalize
@@ -1232,7 +1233,6 @@ jobs:
           addons/iot_webserial
           addons/l10n_account_edi_ubl_cii_tests
           addons/l10n_au
-          addons/l10n_be
           addons/l10n_de
           addons/l10n_din5008
           addons/l10n_fr
@@ -1245,6 +1245,7 @@ jobs:
           addons/l10n_gcc_invoice
           addons/l10n_ae_pos
           addons/l10n_gcc_pos
+          addons/l10n_sa
           addons/pos_online_payment
           addons/pos_partner_autocomplete
           addons/l10n_ae_ubl_pint
@@ -1460,7 +1461,6 @@ jobs:
           addons/l10n_rs
           addons/l10n_rs_edi
           addons/l10n_rw
-          addons/l10n_sa
           addons/l10n_sa_edi
           addons/l10n_sa_edi_pos
           addons/l10n_sa_pos
@@ -1741,14 +1741,14 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="5f605b98d22dea416eec5fb967460f63c388ea3458d628b0a7fd89555ca41bb1"
+            S_enact="c85d76e9d55542ec917e0a84bd586585054bf237a8fc81a89df1a1b81e4f70d4"
             S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
             S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
             ;;
           *)
             P=linux-x86_64
-            S_enact="17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638"
+            S_enact="d684dc4edc42e1ee0c27565b09a7c3ed862ebdb7520c048e36666d248a23ef82"
             S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
             S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
             S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -1756,7 +1756,7 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-58bb60f22987f8af"
+        tag="enact-bin-15f32f4eff208bf3"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {

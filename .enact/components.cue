@@ -100,8 +100,10 @@ pipeline: schema.#Pipeline & {
 				watch_paths: [...string] | *["\(meta.dir)/**"]
 				workspace_scope: include: list.Concat([
 					_templates[meta.template].addon_dirs,
+					[for d in meta.test_install {"addons/\(d)"}],
 					[if addon == "account" {"addons/account_edi_proxy_client"}],
 					[if addon == "account" {"addons/sale"}],
+					[if addon == "account_edi_ubl_cii" {"addons/fleet"}],
 					[if addon == "l10n_es_edi_tbai_pos" {"addons/account_peppol"}],
 					[if addon == "stock_delivery" {"addons/sale_management"}],
 					[if addon == "stock_delivery" {"addons/sale_pdf_quote_builder"}],

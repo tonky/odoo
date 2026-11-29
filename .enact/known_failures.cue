@@ -112,6 +112,9 @@ _addons: {
 	mrp: known_failures: [
 		{test: "TestMrpOrder.test_mo_without_resource_calendar", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] test role list lacks Administrator ACL for resource.calendar create; reproduced on base 35759cd2 in both demo modes (board 464)"},
 	]
+	mrp_subcontracting_account: known_failures: [
+		{test: "TestAccountSubcontractingFlows.test_subcontract_cost_different_when_standard_price", reason: "[upstream-code, base=5c905970, expiry=next-upstream-pin] unmodified failure reproduced 1/1 on protected base 5c905970 (board 494); frozen-clock control on merge 96ae3518 isolated the 1s backdate valuation race in mrp_subcontracting/models/stock_picking.py:64-70 (board 503)"},
+	]
 	point_of_sale: known_failures: [
 		{test: "MobileTestUi.test_combo_price_unchanged_with_lot_tracked_product", reason: "pre-existing upstream failure on 19.0 (reproduced 3/3 on base dd153b3cb4 and bc0143cc36 at 1c and 2c): step 13/23 mobile viewport lot autocomplete dropdown never mounts; desktop TestUi still runs"},
 		{test: "TestUi.test_pos_open_ui_button", reason: "[env-chrome-headless-shell, base=ad6d1d92, expiry=next-upstream-pin] chrome-headless-shell (reproduced identically on both 151.0.7922.34 and 158.0.8127.88) times out after expectUnloadPage with 2 spawned tabs in chrome_tour.js:339"},

@@ -12,6 +12,17 @@ set -euo pipefail
 source "$(dirname "$0")/odoo-env.sh"
 cd "$(git rev-parse --show-toplevel)"
 # Each recorder runs the next as its odoo-bin, the last odoo-bin itself.
+# In CI (--test-enable with RUNNER_TEMP set), capture per-class durations into a fresh
+# per-invocation subdir so template init is excluded and packed shards never clobber
+# each other's `<addon>.json` (486-sol).
+if [ -z "${ODOO_DURATIONS:-}" ] && [ -n "${RUNNER_TEMP:-}" ]; then
+    case " $* " in
+        *" --test-enable "*)
+            ODOO_DURATIONS="${RUNNER_TEMP}/odoo_durations/${ENACT_COMPONENT:-unknown}-${ENACT_SHARD_INDEX:-0}-$$"
+            mkdir -p "${ODOO_DURATIONS}"
+            ;;
+    esac
+fi
 recorders=()
 if [ -n "${ODOO_DURATIONS:-}" ]; then
     recorders+=(helpers/odoo-durations.py "${ODOO_DURATIONS}")

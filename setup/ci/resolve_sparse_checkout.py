@@ -462,6 +462,13 @@ def apply_addons_overrides(repo_root: Path, manifests: dict) -> None:
             m["test_depends"] = td
             m["test_deps"] = td
 
+        if isinstance(ov.get("extra_test_install"), list):
+            merged_ti = set(m.get("test_install", []))
+            merged_ti.update(
+                d for d in ov["extra_test_install"] if isinstance(d, str) and d and d != name
+            )
+            m["test_install"] = sorted(merged_ti)
+
         if "imports" in ov:
             if ov["imports"] is None:
                 m["imports"] = []

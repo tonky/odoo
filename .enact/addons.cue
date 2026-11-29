@@ -73,7 +73,7 @@ _addons: {
 		]
 		has_tests: true
 		imports: ["base"]
-		test_install: ["l10n_be"]
+		test_install: ["account_fleet", "l10n_be", "sale"]
 		auto_install: true
 		template: "mail"
 	}
@@ -3103,6 +3103,7 @@ _addons: {
 		]
 		test_depends: []
 		has_tests: true
+		test_install: ["l10n_ar"]
 		template: "account"
 	}
 	"l10n_latam_invoice_document": {

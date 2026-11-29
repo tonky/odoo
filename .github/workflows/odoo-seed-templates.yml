@@ -1,0 +1,125 @@
+# Trusted base-branch Postgres template cache seeder (483-opus, 485-sol, 518-sol).
+# Materializes all 8 Odoo base templates (`account`, `mail`, `sale`, `point_of_sale`,
+# `website`, `hr`, `website_sale`, `stock_account`) into a clean `.enact/state/templates`
+# directory via `enact run`, verifies every `<template>-pg16-<init-digest>.dump` and its
+# companion `.files` directory exist as a 1-to-1 pair, and saves `templates-2-<os>-<sha>` on `enact`.
+name: odoo-platform - Seed Postgres Templates
+on:
+  push:
+    branches:
+      - enact
+    paths:
+      - setup/ci/post-start-postgres.sh
+      - enve.lock
+      - uv.lock
+      - .enact/ci.cue
+      - .github/workflows/odoo-seed-templates.yml
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch: {}
+permissions:
+  actions: write
+  contents: read
+env:
+  ENVE_CACHE_PUBLIC_KEY: enve-r2-1:ckHPTeWVef6mba+1AwWHjKYCsUWKPfP9IXPm5YXNoHg=
+  ENVE_SERVICE_GID: "1000"
+  ENVE_SERVICE_UID: "1000"
+  ENVE_SUBSTITUTERS: https://odoo-cache.tonky.dev,https://cache.nixos.org
+  ENVE_TRUSTED_PUBLIC_KEYS: enve-r2-1:ckHPTeWVef6mba+1AwWHjKYCsUWKPfP9IXPm5YXNoHg=
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  UV_CACHE_DIR: /tmp/.cache/uv
+  XDG_CACHE_HOME: /tmp/.cache
+jobs:
+  seed-templates:
+    name: Seed Postgres Templates (8 Base Templates)
+    if: ${{ github.event_name != 'pull_request' && (github.ref_name == 'enact' || github.ref_name == github.event.repository.default_branch) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    concurrency:
+      group: odoo-seed-templates-linux
+      cancel-in-progress: false
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - name: Check Exact Templates Cache Hit
+        id: cache_templates
+        uses: actions/cache/restore@v6
+        with:
+          path: .enact/state/templates
+          key: templates-2-${{ runner.os }}-${{ github.sha }}
+          lookup-only: true
+      - name: Restore Python / uv Cache
+        if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
+        uses: actions/cache@v6
+        with:
+          path: |
+            /tmp/.cache/uv
+            .venv
+          key: ${{ runner.os }}-${{ runner.arch }}-python-v2-${{ hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
+      - name: Fetch & SHA-256 Verify enact & enve Binaries
+        if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/enact-bin/linux-x86_64"
+          mkdir -p "$dest"
+          tag=$(grep -m1 'tag="enact-bin-' .enact/ci.cue | sed 's/.*tag="\([^"]*\)".*/\1/')
+          x64_block=$(awk '/P=linux-x86_64/,/;;/' .enact/ci.cue)
+          S_enact=$(printf '%s\n' "$x64_block" | sed -n 's/.*S_enact="\([^"]*\)".*/\1/p')
+          S_enve=$(printf '%s\n' "$x64_block" | sed -n 's/.*S_enve="\([^"]*\)".*/\1/p')
+          S_loader=$(printf '%s\n' "$x64_block" | sed -n 's/.*S_loader="\([^"]*\)".*/\1/p')
+          S_scope=$(printf '%s\n' "$x64_block" | sed -n 's/.*S_scope="\([^"]*\)".*/\1/p')
+          base="https://github.com/tonky/odoo/releases/download/$tag"
+          for bin in enact enve enact-ebpf-loader odoo-scope; do
+            curl -fsSL "$base/$bin-linux-x86_64" -o "$dest/$bin"
+            chmod +x "$dest/$bin"
+          done
+          printf '%s  %s\n' \
+            "$S_enact" "$dest/enact" \
+            "$S_enve" "$dest/enve" \
+            "$S_loader" "$dest/enact-ebpf-loader" \
+            "$S_scope" "$dest/odoo-scope" | sha256sum -c -
+          echo "$dest" >> "$GITHUB_PATH"
+          echo "ENACT_BINARIES_DIR=$RUNNER_TEMP/enact-bin" >> "$GITHUB_ENV"
+      - name: Pull enve Dependencies
+        if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
+        run: enve deps pull --locked
+      - name: Materialize & Verify All 8 Odoo Base Templates (Clean Dir)
+        if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          rm -rf .enact/state/templates
+          mkdir -p .enact/state/templates
+          # One tiny representative addon per base template (mail, account, hr,
+          # point_of_sale, sale, stock_account, website, website_sale).
+          for comp in analytic account_check_printing hr_address_extended l10n_ar_pos crm_sale_project l10n_ar_stock hr_slides l10n_ar_website_sale; do
+            echo "=== Seeding template via ${comp}:test ==="
+            enact run -c "${comp}:test" || true
+          done
+          ls -la .enact/state/templates/
+          missing=0
+          for tpl in mail account hr point_of_sale sale stock_account website website_sale; do
+            dumps=(.enact/state/templates/test_odoo_tpl_${tpl}-pg*-*.dump)
+            if [ ! -f "${dumps[0]}" ]; then
+              echo "::error::Missing dump for template test_odoo_tpl_${tpl}" >&2
+              missing=$((missing + 1))
+              continue
+            fi
+            stem="${dumps[0]%.dump}"
+            if [ ! -d "${stem}.files" ]; then
+              echo "::error::Missing companion .files directory for ${dumps[0]}" >&2
+              missing=$((missing + 1))
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then
+            echo "::error::${missing} Odoo Postgres template(s) failed dump+.files verification" >&2
+            exit 1
+          fi
+      - name: Save Templates Cache
+        if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .enact/state/templates
+          key: templates-2-${{ runner.os }}-${{ github.sha }}
