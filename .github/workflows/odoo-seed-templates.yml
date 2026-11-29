@@ -83,9 +83,12 @@ jobs:
             "$S_scope" "$dest/odoo-scope" | sha256sum -c -
           echo "$dest" >> "$GITHUB_PATH"
           echo "ENACT_BINARIES_DIR=$RUNNER_TEMP/enact-bin" >> "$GITHUB_ENV"
-      - name: Pull enve Dependencies
+      - name: Pull enve Dependencies & Sync Python venv
         if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
-        run: enve deps pull --locked
+        run: |
+          set -euo pipefail
+          enact ci deps pull --remote signed
+          enve run --locked -- uv sync --frozen --exact --quiet
       - name: Materialize & Verify All 8 Odoo Base Templates (Clean Dir)
         if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
         run: |
@@ -96,7 +99,7 @@ jobs:
           # point_of_sale, sale, stock_account, website, website_sale).
           for comp in analytic account_check_printing hr_address_extended l10n_ar_pos crm_sale_project l10n_ar_stock hr_slides l10n_ar_website_sale; do
             echo "=== Seeding template via ${comp}:test ==="
-            enact run -c "${comp}:test" || true
+            enact run --no-record -c "${comp}:test" || true
           done
           ls -la .enact/state/templates/
           missing=0
