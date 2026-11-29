@@ -120,6 +120,9 @@ jobs:
       gate_packed_members: ${{ steps.diff.outputs.gate_packed_members }}
       history_input_artifact: ${{ steps.history_restore.outputs.artifact }}
       matrix: ${{ steps.diff.outputs.matrix }}
+      plan_artifact_id: ${{ steps.upload_plan.outputs.artifact-id }}
+      plan_artifact_name: ${{ steps.diff.outputs.plan_artifact_name }}
+      plan_sha256: ${{ steps.diff.outputs.plan_sha256 }}
       reach_map_ready: ${{ steps.diff.outputs.reach_map_ready }}
       stage_work: ${{ steps.diff.outputs.stage_work }}
     steps:
@@ -521,18 +524,35 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
-        curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-        curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-        curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-        _enact_fetch_rc=0
-        wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-        [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        tag="enact-bin-58bb60f22987f8af"
+        base="https://github.com/tonky/odoo/releases/download/$tag"
+        cache_dir="/cache/shared/enact-bin/$tag/$P"
+        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+          mkdir -p "$cache_dir"
+          (
+            flock -x 9
+            for bin in enact enve enact-ebpf-loader odoo-scope; do
+              if [ ! -x "$cache_dir/$bin" ]; then
+                curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
+                chmod +x "$cache_dir/$bin.tmp.$$"
+                mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
+              fi
+            done
+          ) 9>"$cache_dir/.fetch.lock"
+          cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+        else
+          curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+          curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+          curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+          curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+          _enact_fetch_rc=0
+          wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+          [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+          chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds
@@ -785,7 +805,7 @@ jobs:
         fi
         RESOLVED=$(enact ci resolve-base) || exit
         eval "$RESOLVED"
-        MATRIX=$(enact ci matrix --pipeline .enact --workflow ci --github-output "$GITHUB_OUTPUT" --reach-hand-off "$RUNNER_TEMP/enact-reach" --selection-record .enact/state/selection.json --shard-manifest "$RUNNER_TEMP/enact-shard-manifest" "$@" --format json) || {
+        MATRIX=$(enact ci matrix --pipeline .enact --workflow ci --github-output "$GITHUB_OUTPUT" --reach-hand-off "$RUNNER_TEMP/enact-reach" --selection-record .enact/state/selection.json --shard-manifest "$RUNNER_TEMP/enact-shard-manifest" --plan-artifact "$RUNNER_TEMP/enact-plan/enact-plan.json" "$@" --format json) || {
           status=$?
           if [ "$status" -ge 128 ]; then
             echo "::error::enact ci matrix terminated by signal/OOM (exit $status)" >&2
@@ -873,6 +893,14 @@ jobs:
         if-no-files-found: ignore
         name: enact-shard-manifest
         path: ${{ runner.temp }}/enact-shard-manifest
+        retention-days: "30"
+    - name: Upload Task Plan Artifact
+      id: upload_plan
+      uses: actions/upload-artifact@v7
+      with:
+        if-no-files-found: error
+        name: ${{ steps.diff.outputs.plan_artifact_name }}
+        path: ${{ runner.temp }}/enact-plan/enact-plan.json
         retention-days: "30"
     - name: Cache reach Handoff on the Receiving Host
       if: env.ENACT_HOST_CACHE != '' && steps.diff.outputs.reach_map_ready == 'true'
@@ -2845,18 +2873,35 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
-        curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-        curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-        curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-        _enact_fetch_rc=0
-        wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-        [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        tag="enact-bin-58bb60f22987f8af"
+        base="https://github.com/tonky/odoo/releases/download/$tag"
+        cache_dir="/cache/shared/enact-bin/$tag/$P"
+        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+          mkdir -p "$cache_dir"
+          (
+            flock -x 9
+            for bin in enact enve enact-ebpf-loader odoo-scope; do
+              if [ ! -x "$cache_dir/$bin" ]; then
+                curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
+                chmod +x "$cache_dir/$bin.tmp.$$"
+                mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
+              fi
+            done
+          ) 9>"$cache_dir/.fetch.lock"
+          cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+        else
+          curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+          curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+          curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+          curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+          _enact_fetch_rc=0
+          wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+          [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+          chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds
@@ -3472,18 +3517,35 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
-        curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-        curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-        curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-        _enact_fetch_rc=0
-        wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-        [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        tag="enact-bin-58bb60f22987f8af"
+        base="https://github.com/tonky/odoo/releases/download/$tag"
+        cache_dir="/cache/shared/enact-bin/$tag/$P"
+        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+          mkdir -p "$cache_dir"
+          (
+            flock -x 9
+            for bin in enact enve enact-ebpf-loader odoo-scope; do
+              if [ ! -x "$cache_dir/$bin" ]; then
+                curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
+                chmod +x "$cache_dir/$bin.tmp.$$"
+                mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
+              fi
+            done
+          ) 9>"$cache_dir/.fetch.lock"
+          cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+        else
+          curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+          curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+          curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+          curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+          _enact_fetch_rc=0
+          wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+          [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+          chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds
@@ -3575,9 +3637,8 @@ jobs:
         GITHUB_HEAD_REF: ${{ github.head_ref }}
         GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
   test:
-    name: Run Tests (${{ matrix.component }})${{ matrix.env.ENACT_SCHEDULING_HINT }}
+    name: Run Tests (${{ matrix.component }})${{ matrix.scheduling_hint }}
     env:
-      ENACT_ENVIRONMENT_FILE: ${{ matrix.environment_file || '' }}
       ENACT_HAS_SIGNING_KEY: ${{ (secrets.ENVE_CACHE_SECRET_KEY != '' || secrets.NIX_SECRET_KEY != '') && 'true' || 'false' }}
       ENACT_OBSERVATIONS_ENABLED: "1"
     permissions:
@@ -3592,6 +3653,166 @@ jobs:
     runs-on: ${{ matrix.runs_on }}
     timeout-minutes: 90
     steps:
+    - name: Download Task Plan
+      id: plan-download
+      uses: actions/download-artifact@v8
+      with:
+        artifact-ids: ${{ needs.detect.outputs.plan_artifact_id }}
+        merge-multiple: "true"
+        path: ${{ runner.temp }}/enact-plan
+    - name: Load Task Plan
+      id: plan
+      run: |
+        set -euo pipefail
+        umask 077
+        
+        if ! command -v jq >/dev/null 2>&1; then
+            echo "::error::jq is required by the pre-checkout enact-plan loader" >&2
+            exit 1
+        fi
+        
+        plan_dir="${ENACT_PLAN_DIR:?ENACT_PLAN_DIR is required}"
+        plan_file="${ENACT_PLAN_FILE:?ENACT_PLAN_FILE is required}"
+        expected_sha="${ENACT_PLAN_SHA256:-}"
+        expected_artifact_id="${ENACT_PLAN_ARTIFACT_ID:-}"
+        task_id="${ENACT_TASK_ID:-}"
+        
+        mkdir -p "$plan_dir"
+        chmod 700 "$plan_dir" 2>/dev/null || true
+        
+        if [ ! -f "$plan_file" ]; then
+            echo "::error::Missing enact-plan artifact file: $plan_file" >&2
+            exit 1
+        fi
+        if [ -z "$expected_sha" ]; then
+            echo "::error::Missing expected ENACT_PLAN_SHA256" >&2
+            exit 1
+        fi
+        if [ -z "$expected_artifact_id" ]; then
+            echo "::error::Missing expected ENACT_PLAN_ARTIFACT_ID" >&2
+            exit 1
+        fi
+        if [ -z "$task_id" ]; then
+            echo "::error::Missing ENACT_TASK_ID" >&2
+            exit 1
+        fi
+        
+        if command -v sha256sum >/dev/null 2>&1; then
+            actual_sha=$(sha256sum "$plan_file" | awk '{print $1}')
+        elif command -v shasum >/dev/null 2>&1; then
+            actual_sha=$(shasum -a 256 "$plan_file" | awk '{print $1}')
+        else
+            echo "::error::Neither sha256sum nor shasum found to verify enact-plan.json" >&2
+            exit 1
+        fi
+        
+        if [ "$actual_sha" != "$expected_sha" ]; then
+            echo "::error::enact-plan.json SHA-256 mismatch: expected $expected_sha, got $actual_sha" >&2
+            exit 1
+        fi
+        
+        if ! jq -e '.schema_version == 1' "$plan_file" >/dev/null 2>&1; then
+            got_ver=$(jq -r '.schema_version // "missing"' "$plan_file" 2>/dev/null || echo "unparseable")
+            echo "::error::Unsupported enact-plan.json schema_version: $got_ver (expected 1)" >&2
+            exit 1
+        fi
+        
+        if ! jq -e --arg id "$task_id" '(.tasks | type == "object") and (.tasks | has($id))' "$plan_file" >/dev/null 2>&1; then
+            echo "::error::Task '$task_id' not found in enact-plan.json" >&2
+            exit 1
+        fi
+        
+        if ! jq -e --arg id "$task_id" '.tasks[$id].command | type == "string" and (gsub("^\\s+|\\s+$"; "") | length > 0)' "$plan_file" >/dev/null 2>&1; then
+            echo "::error::Task '$task_id' has a missing, empty, whitespace-only, or non-string command in enact-plan.json" >&2
+            exit 1
+        fi
+        cmd_file="$plan_dir/command.sh"
+        jq -r --arg id "$task_id" '.tasks[$id].command' "$plan_file" > "$cmd_file"
+        chmod 700 "$cmd_file"
+        
+        cone_file="$plan_dir/sparse_cone.txt"
+        : > "$cone_file"
+        cone_id=$(jq -r --arg id "$task_id" '.tasks[$id].sparse_cone_id // ""' "$plan_file")
+        has_sparse="false"
+        if [ -n "$cone_id" ]; then
+            if ! jq -e --arg cid "$cone_id" '(.sparse_cones | type == "object") and (.sparse_cones | has($cid))' "$plan_file" >/dev/null 2>&1; then
+                echo "::error::Dangling sparse_cone_id '$cone_id' for task '$task_id'" >&2
+                exit 1
+            fi
+            jq -r --arg cid "$cone_id" '.sparse_cones[$cid][]' "$plan_file" > "$cone_file"
+            if [ -s "$cone_file" ]; then
+                has_sparse="true"
+            fi
+        fi
+        
+        filter_file="$plan_dir/filter_args.txt"
+        : > "$filter_file"
+        filter_id=$(jq -r --arg id "$task_id" '.tasks[$id].filter_args_id // ""' "$plan_file")
+        if [ -n "$filter_id" ]; then
+            if ! jq -e --arg fid "$filter_id" '(.filter_args_table | type == "object") and (.filter_args_table | has($fid))' "$plan_file" >/dev/null 2>&1; then
+                echo "::error::Dangling filter_args_id '$filter_id' for task '$task_id'" >&2
+                exit 1
+            fi
+            jq -r --arg fid "$filter_id" '.filter_args_table[$fid]' "$plan_file" > "$filter_file"
+        fi
+        
+        {
+            printf 'has_sparse_checkout=%s\n' "$has_sparse"
+            jq -r --arg id "$task_id" '
+                .tasks[$id] as $t |
+                [
+                    "component=" + (($t.component // "") | gsub("[\r\n]"; " ")),
+                    "component_dir=" + ($t.component_dir // ""),
+                    "technology=" + ($t.technology // ""),
+                    "topology=" + ($t.topology // ""),
+                    "shard_index=" + (if $t.shard_index == null then "" else ($t.shard_index | tostring) end),
+                    "runner_tier=" + ($t.runner_tier // ""),
+                    "preemption_notice_sec=" + (if $t.preemption_notice_sec == null then "" else ($t.preemption_notice_sec | tostring) end),
+                    "max_parallel=" + (if $t.max_parallel == null then "" else ($t.max_parallel | tostring) end),
+                    "environment_file=" + ($t.environment_file // ""),
+                    "preparation_environment_files=" + (($t.preparation_environment_files // []) | tojson),
+                    "needs_reach=" + (if $t.needs_reach == false then "false" else "true" end),
+                    "caches=" + ($t.caches // ""),
+                    "browsers=" + (if $t.browsers == true then "true" else "false" end),
+                    "submodules=" + ($t.submodules // ""),
+                    "services=" + ($t.services // ""),
+                    "snapshot_name=" + ($t.snapshot_name // ""),
+                    "cargo_targets=" + ($t.cargo_targets // ""),
+                    "cargo_cache=" + ($t.cargo_cache // ""),
+                    "selects_in_job=" + (if $t.selects_in_job == true then "true" else "false" end),
+                    "select_base=" + ($t.select_base // ""),
+                    "shard_manifest_digest=" + ($t.shard_manifest_digest // ""),
+                    "output_slug=" + ($t.output_slug // ""),
+                    "output_key=" + ($t.output_key // ""),
+                    "output_arch_independent=" + (if $t.output_arch_independent == true then "true" else "false" end),
+                    "output_keys=" + (($t.output_keys // {}) | tojson),
+                    "runner_allocation=" + (($t.env.ENACT_RUNNER_ALLOCATION // "") | tostring),
+                    "shard_weights=" + (($t.env.ENACT_SHARD_WEIGHTS // "") | tostring)
+                ] | join("\n")
+            ' "$plan_file"
+        } >> "$GITHUB_OUTPUT"
+        
+        output_paths=$(jq -r --arg id "$task_id" '.tasks[$id].output_paths // ""' "$plan_file")
+        if [ -n "$output_paths" ]; then
+            {
+                printf 'output_paths<<ENACT_PLAN_OUTPUT_PATHS_EOF\n'
+                printf '%s\n' "$output_paths"
+                printf 'ENACT_PLAN_OUTPUT_PATHS_EOF\n'
+            } >> "$GITHUB_OUTPUT"
+        else
+            printf 'output_paths=\n' >> "$GITHUB_OUTPUT"
+        fi
+        
+        env_file=$(jq -r --arg id "$task_id" '.tasks[$id].environment_file // ""' "$plan_file")
+        if [ -n "${GITHUB_ENV:-}" ]; then
+            printf 'ENACT_ENVIRONMENT_FILE=%s\n' "$env_file" >> "$GITHUB_ENV"
+        fi
+      env:
+        ENACT_PLAN_ARTIFACT_ID: ${{ needs.detect.outputs.plan_artifact_id }}
+        ENACT_PLAN_DIR: ${{ runner.temp }}/enact-plan
+        ENACT_PLAN_FILE: ${{ runner.temp }}/enact-plan/enact-plan.json
+        ENACT_PLAN_SHA256: ${{ needs.detect.outputs.plan_sha256 }}
+        ENACT_TASK_ID: ${{ matrix.task_id }}
     - name: Probe Runner Caches
       id: runner_caches
       run: |
@@ -3714,16 +3935,28 @@ jobs:
                 fi
             done
         fi
-        if [ -n "${ENACT_SPARSE_CONE:-}" ]; then
+        if [ -n "${ENACT_SPARSE_CONE:-}" ] || { [ -n "${ENACT_SPARSE_CONE_FILE:-}" ] && [ -s "$ENACT_SPARSE_CONE_FILE" ]; }; then
             raw_cone=()
-            for _cone_src in "$ENACT_SPARSE_CONE" "${ENACT_SPARSE_CONE_EXTRA:-}"; do
-                [ -n "$_cone_src" ] || continue
-                while IFS= read -r entry; do
+            if [ -n "${ENACT_SPARSE_CONE_FILE:-}" ] && [ -s "$ENACT_SPARSE_CONE_FILE" ]; then
+                while IFS= read -r entry || [ -n "$entry" ]; do
                     entry="${entry#"${entry%%[![:space:]]*}"}"
                     entry="${entry%"${entry##*[![:space:]]}"}"
                     [ -n "$entry" ] && raw_cone+=("$entry")
-                done <<<"$_cone_src"
-            done
+                done < "$ENACT_SPARSE_CONE_FILE"
+            else
+                while IFS= read -r entry || [ -n "$entry" ]; do
+                    entry="${entry#"${entry%%[![:space:]]*}"}"
+                    entry="${entry%"${entry##*[![:space:]]}"}"
+                    [ -n "$entry" ] && raw_cone+=("$entry")
+                done <<<"$ENACT_SPARSE_CONE"
+            fi
+            if [ -n "${ENACT_SPARSE_CONE_EXTRA:-}" ]; then
+                while IFS= read -r entry || [ -n "$entry" ]; do
+                    entry="${entry#"${entry%%[![:space:]]*}"}"
+                    entry="${entry%"${entry##*[![:space:]]}"}"
+                    [ -n "$entry" ] && raw_cone+=("$entry")
+                done <<<"$ENACT_SPARSE_CONE_EXTRA"
+            fi
             cone=()
             to_check=()
             if [ "${#raw_cone[@]}" -gt 0 ]; then
@@ -3757,7 +3990,7 @@ jobs:
                 )
             fi
             if [ "${#cone[@]}" -gt 0 ]; then
-                git sparse-checkout set --cone "${cone[@]}"
+                printf '%s\n' "${cone[@]}" | git sparse-checkout set --cone --stdin
             fi
         fi
         if [ -n "${ENACT_CONTROL_CHECKOUT_SHA:-}" ]; then
@@ -3779,11 +4012,11 @@ jobs:
         ENACT_CONTROL_CHECKOUT_SHA: ${{ inputs.control_checkout_sha }}
         ENACT_CONTROL_PIN_REQUIRED: ${{ inputs.control_pin_required }}
         ENACT_GIT_TOKEN: ${{ github.token }}
-        ENACT_SPARSE_CONE: ${{ matrix.sparse_checkout }}
         ENACT_SPARSE_CONE_EXTRA: .enact/ci.cue
+        ENACT_SPARSE_CONE_FILE: ${{ runner.temp }}/enact-plan/sparse_cone.txt
     - name: Checkout Repository (sparse)
       id: sparse_checkout
-      if: ${{ matrix.sparse_checkout != '' && (steps.runner_caches.outputs.host == '' || steps.host_checkout.outcome == 'failure') }}
+      if: ${{ steps.plan.outputs.has_sparse_checkout == 'true' && (steps.runner_caches.outputs.host == '' || steps.host_checkout.outcome == 'failure') }}
       run: |
         set -euo pipefail
         url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
@@ -3829,15 +4062,27 @@ jobs:
         git config --local advice.detachedHead false
         git config --local gc.auto 0
         cone=()
-        if [ -n "${ENACT_SPARSE_CONE:-}" ]; then
-            for _cone_src in "$ENACT_SPARSE_CONE" "${ENACT_SPARSE_CONE_EXTRA:-}"; do
-                [ -n "$_cone_src" ] || continue
-                while IFS= read -r entry; do
+        if [ -n "${ENACT_SPARSE_CONE:-}" ] || { [ -n "${ENACT_SPARSE_CONE_FILE:-}" ] && [ -s "$ENACT_SPARSE_CONE_FILE" ]; }; then
+            if [ -n "${ENACT_SPARSE_CONE_FILE:-}" ] && [ -s "$ENACT_SPARSE_CONE_FILE" ]; then
+                while IFS= read -r entry || [ -n "$entry" ]; do
                     entry="${entry#"${entry%%[![:space:]]*}"}"
                     entry="${entry%"${entry##*[![:space:]]}"}"
                     [ -n "$entry" ] && cone+=("$entry")
-                done <<<"$_cone_src"
-            done
+                done < "$ENACT_SPARSE_CONE_FILE"
+            else
+                while IFS= read -r entry || [ -n "$entry" ]; do
+                    entry="${entry#"${entry%%[![:space:]]*}"}"
+                    entry="${entry%"${entry##*[![:space:]]}"}"
+                    [ -n "$entry" ] && cone+=("$entry")
+                done <<<"$ENACT_SPARSE_CONE"
+            fi
+            if [ -n "${ENACT_SPARSE_CONE_EXTRA:-}" ]; then
+                while IFS= read -r entry || [ -n "$entry" ]; do
+                    entry="${entry#"${entry%%[![:space:]]*}"}"
+                    entry="${entry%"${entry##*[![:space:]]}"}"
+                    [ -n "$entry" ] && cone+=("$entry")
+                done <<<"$ENACT_SPARSE_CONE_EXTRA"
+            fi
         fi
         depth="${ENACT_FETCH_DEPTH:-1}"
         fetch_args=(--no-tags --no-recurse-submodules)
@@ -3891,7 +4136,7 @@ jobs:
                 esac
             done
             if [ "${#normalized[@]}" -gt 0 ]; then
-                git sparse-checkout set --cone "${normalized[@]}"
+                printf '%s\n' "${normalized[@]}" | git sparse-checkout set --cone --stdin
             fi
         fi
         if [ -n "${ENACT_CONTROL_CHECKOUT_SHA:-}" ]; then
@@ -3914,10 +4159,10 @@ jobs:
         ENACT_CONTROL_PIN_REQUIRED: ${{ inputs.control_pin_required }}
         ENACT_FETCH_DEPTH: "1"
         ENACT_GIT_TOKEN: ${{ github.token }}
-        ENACT_SPARSE_CONE: ${{ matrix.sparse_checkout }}
         ENACT_SPARSE_CONE_EXTRA: .enact/ci.cue
+        ENACT_SPARSE_CONE_FILE: ${{ runner.temp }}/enact-plan/sparse_cone.txt
     - name: Checkout Repository (full)
-      if: ${{ matrix.sparse_checkout == '' && (steps.runner_caches.outputs.host == '' || steps.host_checkout.outcome == 'failure') }}
+      if: ${{ steps.plan.outputs.has_sparse_checkout != 'true' && (steps.runner_caches.outputs.host == '' || steps.host_checkout.outcome == 'failure') }}
       uses: actions/checkout@v7
       with:
         fetch-depth: "1"
@@ -3936,18 +4181,35 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
-        curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-        curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-        curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-        _enact_fetch_rc=0
-        wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-        [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        tag="enact-bin-58bb60f22987f8af"
+        base="https://github.com/tonky/odoo/releases/download/$tag"
+        cache_dir="/cache/shared/enact-bin/$tag/$P"
+        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+          mkdir -p "$cache_dir"
+          (
+            flock -x 9
+            for bin in enact enve enact-ebpf-loader odoo-scope; do
+              if [ ! -x "$cache_dir/$bin" ]; then
+                curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
+                chmod +x "$cache_dir/$bin.tmp.$$"
+                mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
+              fi
+            done
+          ) 9>"$cache_dir/.fetch.lock"
+          cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+        else
+          curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+          curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+          curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+          curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+          _enact_fetch_rc=0
+          wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+          [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+          chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds
@@ -4000,7 +4262,7 @@ jobs:
         ENACT_HANDOFF_ARTIFACT: ${{ needs.detect.outputs.history_input_artifact }}
     - name: Restore reach Handoff
       id: reach-native
-      if: toJSON(matrix.needs_reach) != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && env.ENACT_HOST_CACHE != '')
+      if: steps.plan.outputs.needs_reach != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && env.ENACT_HOST_CACHE != '')
       continue-on-error: true
       run: enact ci handoff reach --artifact "$ENACT_HANDOFF_ARTIFACT" --directory "$RUNNER_TEMP/enact-reach"
       env:
@@ -4009,7 +4271,7 @@ jobs:
     - parallel:
       - name: Restore Python build & venv cache
         id: python_l1_cache
-        if: contains(matrix.technology, 'python') && steps.runner_caches.outputs.host == '' && hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') != ''
+        if: contains(steps.plan.outputs.technology, 'python') && steps.runner_caches.outputs.host == '' && hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') != ''
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
@@ -4020,7 +4282,7 @@ jobs:
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
       - name: Restore Cache [Postgres template dumps]
         id: cache_templates
-        if: contains(format(',{0},', matrix.caches), ',templates,')
+        if: contains(format(',{0},', steps.plan.outputs.caches), ',templates,')
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
@@ -4029,7 +4291,7 @@ jobs:
           restore-keys: templates-2-${{ runner.os }}-
       - name: Download the Reach Map
         id: reach-download
-        if: toJSON(matrix.needs_reach) != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && steps.reach-native.outputs.ready != 'true')
+        if: steps.plan.outputs.needs_reach != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && steps.reach-native.outputs.ready != 'true')
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
@@ -4041,17 +4303,17 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID || env.R2_READ_ACCESS_KEY_ID }}
           AWS_REGION: auto
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY || env.R2_READ_SECRET_ACCESS_KEY }}
-          ENACT_COMPONENT_DIR: ${{ matrix.component_dir }}
-          ENACT_ENVIRONMENT_FILE: ${{ matrix.environment_file || '' }}
-          ENACT_JOB_SERVICES: ${{ matrix.services }}
-          ENACT_PREPARE_ENVIRONMENT_FILES: ${{ toJSON(matrix.preparation_environment_files || fromJSON('[]')) }}
+          ENACT_COMPONENT_DIR: ${{ steps.plan.outputs.component_dir }}
+          ENACT_ENVIRONMENT_FILE: ${{ steps.plan.outputs.environment_file || '' }}
+          ENACT_JOB_SERVICES: ${{ steps.plan.outputs.services }}
+          ENACT_PREPARE_ENVIRONMENT_FILES: ${{ steps.plan.outputs.preparation_environment_files || '[]' }}
           ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
           ENVE_CACHE_CONCURRENCY: "16"
     - name: Check enve Stores into the Host Cache
       if: ${{ steps.runner_caches.outputs.host != '' }}
       run: enact ci check-store
     - name: Record Restored Package Caches
-      if: (steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' || contains(format(',{0},', matrix.caches), ',templates,') && steps.cache_templates.outputs.cache-hit != 'true') && github.event_name != 'pull_request'
+      if: (steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' || contains(format(',{0},', steps.plan.outputs.caches), ',templates,') && steps.cache_templates.outputs.cache-hit != 'true') && github.event_name != 'pull_request'
       continue-on-error: true
       run: enact ci cache-delta record
       env:
@@ -4064,7 +4326,7 @@ jobs:
           cache_templates=${{ steps.cache_templates.outputs.cache-hit }}
     - name: Restore shard-manifest Handoff
       id: shard-manifest-native
-      if: matrix.shard_manifest_digest != '' && env.ENACT_HOST_CACHE != ''
+      if: steps.plan.outputs.shard_manifest_digest != '' && env.ENACT_HOST_CACHE != ''
       continue-on-error: true
       run: enact ci handoff shard-manifest --artifact "$ENACT_HANDOFF_ARTIFACT" --directory "$RUNNER_TEMP/enact-shard-manifest"
       env:
@@ -4072,24 +4334,24 @@ jobs:
         GH_TOKEN: ${{ github.token }}
     - name: Download the Frozen Shard Manifest
       id: shard-manifest-download
-      if: matrix.shard_manifest_digest != '' && steps.shard-manifest-native.outputs.ready != 'true'
+      if: steps.plan.outputs.shard_manifest_digest != '' && steps.shard-manifest-native.outputs.ready != 'true'
       uses: actions/download-artifact@v8
       with:
         name: enact-shard-manifest
         path: ${{ runner.temp }}/enact-shard-manifest
     - name: Cache shard-manifest Handoff on the Receiving Host
-      if: matrix.shard_manifest_digest != '' && env.ENACT_HOST_CACHE != '' && steps.shard-manifest-native.outputs.ready != 'true'
+      if: steps.plan.outputs.shard_manifest_digest != '' && env.ENACT_HOST_CACHE != '' && steps.shard-manifest-native.outputs.ready != 'true'
       continue-on-error: true
       run: enact ci handoff shard-manifest --publish --artifact "$ENACT_HANDOFF_ARTIFACT" --directory "$RUNNER_TEMP/enact-shard-manifest"
       env:
         ENACT_HANDOFF_ARTIFACT: enact-shard-manifest
     - name: Pin the Frozen Shard Manifest
       id: shard-manifest-pin
-      if: matrix.shard_manifest_digest != ''
+      if: steps.plan.outputs.shard_manifest_digest != ''
       run: echo "ENACT_SHARD_MANIFEST=$RUNNER_TEMP/enact-shard-manifest/manifest.json" >> "$GITHUB_ENV"
     - name: Cache reach Handoff on the Receiving Host
       id: reach-verified
-      if: toJSON(matrix.needs_reach) != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && env.ENACT_HOST_CACHE != '' && steps.reach-native.outputs.ready != 'true')
+      if: steps.plan.outputs.needs_reach != 'false' && (needs.detect.outputs.reach_map_ready == 'true' && env.ENACT_HOST_CACHE != '' && steps.reach-native.outputs.ready != 'true')
       continue-on-error: true
       run: enact ci handoff reach --publish --artifact "$ENACT_HANDOFF_ARTIFACT" --directory "$RUNNER_TEMP/enact-reach"
       env:
@@ -4173,12 +4435,12 @@ jobs:
         ENACT_CONTROL_PIN_REQUIRED: ${{ inputs.control_pin_required }}
         ENACT_CONTROL_PR_HEAD_SHA: ${{ needs.detect.outputs.control_pr_head_sha }}
         ENACT_HANDOFF_READY: ${{ steps.reach-native.outputs.ready == 'true' || steps.reach-verified.outputs.ready == 'true' || (env.ENACT_HOST_CACHE == '' && steps.reach-download.outcome == 'success') }}
-        ENACT_NEEDS_REACH: ${{ toJSON(matrix.needs_reach) }}
+        ENACT_NEEDS_REACH: ${{ steps.plan.outputs.needs_reach }}
         ENACT_PIN_REACH_AGE_SHA256: ${{ inputs.pin_reach_age_sha256 }}
         ENACT_PIN_REACH_MAP_SHA256: ${{ inputs.pin_reach_map_sha256 }}
         GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     - name: Fetch the Revisions Selection Ages By
-      if: ${{ matrix.selects_in_job }}
+      if: ${{ steps.plan.outputs.selects_in_job == 'true' }}
       continue-on-error: true
       run: |-
         FETCH="git fetch --no-tags --depth=1 --filter=blob:none origin"
@@ -4190,10 +4452,10 @@ jobs:
           done
         fi
       env:
-        ENACT_SELECT_BASE: ${{ matrix.select_base }}
+        ENACT_SELECT_BASE: ${{ steps.plan.outputs.select_base }}
     - name: Install Python Dependencies
       id: python_install
-      if: hashFiles('pyproject.toml', 'requirements.txt') != '' && contains(matrix.technology, 'python')
+      if: hashFiles('pyproject.toml', 'requirements.txt') != '' && contains(steps.plan.outputs.technology, 'python')
       run: enact ci deps install python --manager uv
       env:
         ENACT_ENVIRONMENT_FILE: enve.cue
@@ -4201,27 +4463,27 @@ jobs:
         UV_HTTP_RETRIES: "5"
         UV_HTTP_TIMEOUT: "120"
     - name: Execute Component Task
-      run: eval "$ENACT_MATRIX_COMMAND"
+      run: bash -eo pipefail "$ENACT_MATRIX_COMMAND_FILE"
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID || env.R2_READ_ACCESS_KEY_ID }}
         AWS_REGION: auto
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY || env.R2_READ_SECRET_ACCESS_KEY }}
-        CI_COMPONENT: ${{ matrix.component }}
+        CI_COMPONENT: ${{ steps.plan.outputs.component }}
         ENACT_CACHE_WRITE: read_only
         ENACT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        ENACT_ENVIRONMENT_FILE: ${{ matrix.environment_file || '' }}
+        ENACT_ENVIRONMENT_FILE: ${{ steps.plan.outputs.environment_file || '' }}
         ENACT_INPUT_FORCE_WARM_SUITES: ${{ inputs.force_warm_suites }}
-        ENACT_MATRIX_COMMAND: ${{ matrix.command }}
-        ENACT_MAX_PARALLEL: ${{ matrix.max_parallel }}
+        ENACT_MATRIX_COMMAND_FILE: ${{ runner.temp }}/enact-plan/command.sh
+        ENACT_MAX_PARALLEL: ${{ steps.plan.outputs.max_parallel }}
         ENACT_NO_DELTA_SCOPE: ${{ matrix.task_id }}
-        ENACT_PREEMPTION_NOTICE_SEC: ${{ matrix.preemption_notice_sec }}
+        ENACT_PREEMPTION_NOTICE_SEC: ${{ steps.plan.outputs.preemption_notice_sec }}
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
         ENACT_RECORD: ${{ (github.event_name == 'workflow_dispatch' && inputs.warm_reach == 'true' && inputs.control_pin_required != 'true' && github.ref_name == github.event.repository.default_branch) && 'every' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != github.event.repository.default_branch) && 'auto' || 'off' }}
-        ENACT_RUNNER_ALLOCATION: ${{ matrix.env.ENACT_RUNNER_ALLOCATION }}
-        ENACT_RUNNER_TIER: ${{ matrix.runner_tier }}
+        ENACT_RUNNER_ALLOCATION: ${{ steps.plan.outputs.runner_allocation }}
+        ENACT_RUNNER_TIER: ${{ steps.plan.outputs.runner_tier }}
         ENACT_SAME_REPO_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != github.event.repository.default_branch }}
-        ENACT_SHARD_WEIGHTS: ${{ matrix.env.ENACT_SHARD_WEIGHTS || '' }}
-        ENACT_TOPOLOGY: ${{ matrix.topology }}
+        ENACT_SHARD_WEIGHTS: ${{ steps.plan.outputs.shard_weights }}
+        ENACT_TOPOLOGY: ${{ steps.plan.outputs.topology }}
     - name: Verify Recording Evidence
       if: ${{ success() && (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != github.event.repository.default_branch || github.event_name == 'workflow_dispatch' && inputs.warm_reach == 'true' && inputs.control_pin_required != 'true' && github.ref_name == github.event.repository.default_branch) }}
       run: |-
@@ -4285,10 +4547,10 @@ jobs:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID || env.R2_ACCESS_KEY_ID }}
         AWS_REGION: auto
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY || env.R2_SECRET_ACCESS_KEY }}
-        ENACT_COMPONENT_DIR: ${{ matrix.component_dir }}
-        ENACT_ENVIRONMENT_FILE: ${{ matrix.environment_file || '' }}
-        ENACT_JOB_SERVICES: ${{ matrix.services }}
-        ENACT_PREPARE_ENVIRONMENT_FILES: ${{ toJSON(matrix.preparation_environment_files || fromJSON('[]')) }}
+        ENACT_COMPONENT_DIR: ${{ steps.plan.outputs.component_dir }}
+        ENACT_ENVIRONMENT_FILE: ${{ steps.plan.outputs.environment_file || '' }}
+        ENACT_JOB_SERVICES: ${{ steps.plan.outputs.services }}
+        ENACT_PREPARE_ENVIRONMENT_FILES: ${{ steps.plan.outputs.preparation_environment_files || '[]' }}
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
         ENVE_CACHE_CONCURRENCY: "16"
         ENVE_CACHE_SECRET_KEY: ${{ secrets.ENVE_CACHE_SECRET_KEY || env.ENVE_CACHE_SECRET_KEY }}
@@ -4325,7 +4587,7 @@ jobs:
         retention-days: "1"
     - name: Check Package Caches for New Entries
       id: cache_delta
-      if: ${{ !cancelled() && (steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' || contains(format(',{0},', matrix.caches), ',templates,') && steps.cache_templates.outputs.cache-hit != 'true') && env.ENACT_SAVE_EVENT == 'true' && (matrix.shard_index == '' || matrix.shard_index == 1 || matrix.shard_index == '1') && github.event_name != 'pull_request' }}
+      if: ${{ !cancelled() && (steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' || contains(format(',{0},', steps.plan.outputs.caches), ',templates,') && steps.cache_templates.outputs.cache-hit != 'true') && env.ENACT_SAVE_EVENT == 'true' && (steps.plan.outputs.shard_index == '' || steps.plan.outputs.shard_index == '1') && github.event_name != 'pull_request' }}
       continue-on-error: true
       run: enact ci cache-delta check
       env:
@@ -4336,9 +4598,9 @@ jobs:
         ENACT_CACHE_HITS: |-
           python_l1_cache=${{ steps.python_l1_cache.outputs.cache-hit }}
           cache_templates=${{ steps.cache_templates.outputs.cache-hit }}
-        ENACT_UV_PRUNE: ${{ contains(matrix.technology, 'python') && steps.python_l1_cache.outputs.cache-hit != 'true' }}
+        ENACT_UV_PRUNE: ${{ contains(steps.plan.outputs.technology, 'python') && steps.python_l1_cache.outputs.cache-hit != 'true' }}
     - name: Save Python build & venv cache
-      if: (!cancelled() && (success() || steps.python_install.outcome == 'success') && (env.ENACT_SAVE_EVENT == 'true' && contains(matrix.technology, 'python') && steps.runner_caches.outputs.host == '' && hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') != '' && (matrix.shard_index == '' || matrix.shard_index == 1 || matrix.shard_index == '1') && steps.cache_delta.outputs.python_l1_cache == 'true')) && github.event_name != 'pull_request' && steps.python_l1_cache.outputs.cache-hit != 'true'
+      if: (!cancelled() && (success() || steps.python_install.outcome == 'success') && (env.ENACT_SAVE_EVENT == 'true' && contains(steps.plan.outputs.technology, 'python') && steps.runner_caches.outputs.host == '' && hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') != '' && (steps.plan.outputs.shard_index == '' || steps.plan.outputs.shard_index == '1') && steps.cache_delta.outputs.python_l1_cache == 'true')) && github.event_name != 'pull_request' && steps.python_l1_cache.outputs.cache-hit != 'true'
       continue-on-error: true
       uses: actions/cache/save@v6
       with:
@@ -4348,7 +4610,7 @@ jobs:
           /tmp/.cache/pip
     - parallel:
       - name: Save Cache [Postgres template dumps]
-        if: (env.ENACT_SAVE_EVENT == 'true' && contains(format(',{0},', matrix.caches), ',templates,') && (matrix.shard_index == '' || matrix.shard_index == 1 || matrix.shard_index == '1') && (github.event_name == 'schedule' || github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && github.event_name != 'pull_request' && steps.cache_templates.outputs.cache-hit != 'true'
+        if: (env.ENACT_SAVE_EVENT == 'true' && contains(format(',{0},', steps.plan.outputs.caches), ',templates,') && (steps.plan.outputs.shard_index == '' || steps.plan.outputs.shard_index == '1') && (github.event_name == 'schedule' || github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && github.event_name != 'pull_request' && steps.cache_templates.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -6078,18 +6340,35 @@ jobs:
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
-        curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-        curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-        curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-        curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-        _enact_fetch_rc=0
-        wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-        wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-        [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-        chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        tag="enact-bin-58bb60f22987f8af"
+        base="https://github.com/tonky/odoo/releases/download/$tag"
+        cache_dir="/cache/shared/enact-bin/$tag/$P"
+        if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+          mkdir -p "$cache_dir"
+          (
+            flock -x 9
+            for bin in enact enve enact-ebpf-loader odoo-scope; do
+              if [ ! -x "$cache_dir/$bin" ]; then
+                curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
+                chmod +x "$cache_dir/$bin.tmp.$$"
+                mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
+              fi
+            done
+          ) 9>"$cache_dir/.fetch.lock"
+          cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+        else
+          curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
+          curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
+          curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
+          curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
+          _enact_fetch_rc=0
+          wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
+          wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
+          [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
+          chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+        fi
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds

@@ -4,9 +4,8 @@
 # or another init built it. It installs <addon> there from scratch: its dependency closure and
 # the auto_install addons those pull in (`base` alone for base's template). Each job forks the
 # largest template its own install contains (resolve_sparse_checkout.py TEMPLATE_SEEDS) and
-# installs only the rest. With demo data, as odoo's runbot tests: an addon installs its demo
-# data when all its dependencies have, and tests rely on it (l10n_fr_hr_holidays reads
-# OdooBot's timezone, which only demo data sets).
+# installs only the rest. Uses `--without-demo=true --with-test-data` to match Odoo 20.1's
+# default no-demo test environment (avoiding demo-record collisions while keeping test data).
 # odoo's data dir is enact's template dir (ENACT_TEMPLATE_DIR): the file store the install
 # writes is kept with the template's dump, and each shard copies it (helpers/odoo-shard.sh).
 set -euo pipefail

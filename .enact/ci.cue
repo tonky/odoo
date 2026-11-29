@@ -23,7 +23,8 @@ pipeline: {
 	ci: {
 		gate: true
 		soft_placement: {fallback_seconds: 15}
-		scheduler: {makespan_tolerance: 1.05}
+		plan_artifact: true
+		scheduler: {makespan_tolerance: 1.05, max_matrix_size: 96}
 		history: {workflow: ".github/workflows/ci.yml"}
 		rerun: {labels: ["rerun", "showcase"], branch_prefixes: ["showcase/"]}
 		remote_cache: {
@@ -50,12 +51,29 @@ pipeline: {
 				esac
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				base="https://github.com/tonky/odoo/releases/download/enact-bin-1dd106c9024c4ed8"
-				curl -fsSL "$base/enact-$P" -o "$dest/enact"
-				curl -fsSL "$base/enve-$P" -o "$dest/enve"
-				curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"
-				curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope"
-				chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+				tag="enact-bin-58bb60f22987f8af"
+				base="https://github.com/tonky/odoo/releases/download/$tag"
+				cache_dir="/cache/shared/enact-bin/$tag/$P"
+				if [ -d /cache/shared ] && [ -w /cache/shared ]; then
+				  mkdir -p "$cache_dir"
+				  (
+				    flock -x 9
+				    for bin in enact enve enact-ebpf-loader odoo-scope; do
+				      if [ ! -x "$cache_dir/$bin" ]; then
+				        curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
+				        chmod +x "$cache_dir/$bin.tmp.$$"
+				        mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
+				      fi
+				    done
+				  ) 9>"$cache_dir/.fetch.lock"
+				  cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
+				else
+				  curl -fsSL "$base/enact-$P" -o "$dest/enact"
+				  curl -fsSL "$base/enve-$P" -o "$dest/enve"
+				  curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"
+				  curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope"
+				  chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
+				fi
 				"""
 		}
 		allow_broad: branch_prefixes: ["mirror-broad/"]
@@ -70,7 +88,7 @@ pipeline: {
 				available:          20
 				cost_per_min:       0
 				setup_overhead_sec: 20
-				throughput:         0.75
+				throughput:         1.05
 				timeout_minutes:    90
 			}
 			"mac1": {

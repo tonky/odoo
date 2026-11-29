@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
-      ENACT_BIN_TAG: enact-bin-1dd106c9024c4ed8
-      ENACT_BIN_SHA256: acb12956aecbf717996b9618fa8d49a799ee67b28a915cde676b92d630e95b75
-      ENACT_WORKFLOW_SHA256: sha256:2e4d0733e5576a0dd6a32b2910b043bb77ad44db8d8b1ac73d06fc4cd9754a9e
+      ENACT_BIN_TAG: enact-bin-58bb60f22987f8af
+      ENACT_BIN_SHA256: 17972d91a3cab92796d88cc2ff9b37026149bd46272685ed9eecdb1cc39e6638
+      ENACT_WORKFLOW_SHA256: sha256:1d3d3eb69db5854dd8e5960ba2b5cad2813df59fe0a7c3e85d2c10a2699693fa
     steps:
       - name: Fetch and verify enact binary
         timeout-minutes: 5
@@ -49,11 +49,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh_api_retry() {
+            local attempt=1
+            while true; do
+              if gh api "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -ge 3 ]; then
+                return 1
+              fi
+              echo "enact-promote: gh api failed (attempt ${attempt}/3), retrying..." >&2
+              sleep $((attempt * 2))
+              attempt=$((attempt + 1))
+            done
+          }
           attestation_path="${RUNNER_TEMP}/enact-gate-attestation.json"
-          commit_json=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}")
+          commit_json=$(gh_api_retry "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}")
           pr_head_sha=$(printf '%s' "$commit_json" | jq -r '.parents[1].sha // empty')
           if [ -z "$pr_head_sha" ]; then
-            pr_head_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+            pr_head_sha=$(gh_api_retry "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
               --jq '[.[] | select(.merged_at != null)] | first | .head.sha // empty')
           fi
           if [ -z "$pr_head_sha" ]; then
@@ -63,7 +77,7 @@ jobs:
 
           run_entry=""
           for attempt_i in $(seq 1 10); do
-            runs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${pr_head_sha}&event=pull_request&per_page=100")
+            runs_json=$(gh_api_retry "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${pr_head_sha}&event=pull_request&per_page=100")
             run_entry=$(printf '%s' "$runs_json" | jq -c '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and .status == "completed" and .conclusion == "success")] | sort_by(.run_number, .run_attempt) | last // empty')
             if [ -n "$run_entry" ]; then
               break
@@ -82,14 +96,14 @@ jobs:
           run_id=$(printf '%s' "$run_entry" | jq -r '.id')
           run_attempt=$(printf '%s' "$run_entry" | jq -r '.run_attempt')
 
-          gate_ok=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/attempts/${run_attempt}/jobs?per_page=100" \
+          gate_ok=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/attempts/${run_attempt}/jobs?per_page=100" \
             --jq '[.jobs[] | select(.name == "enact-gate" and .conclusion == "success")] | length')
           if [ "${gate_ok:-0}" -lt 1 ]; then
             echo "::error::enact-promote: run ${run_id} attempt ${run_attempt} has no green enact-gate job" >&2
             exit 1
           fi
 
-          artifacts_json=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts?per_page=100")
+          artifacts_json=$(gh_api_retry --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts?per_page=100")
           gate_art_name="enact-gate-attestation-a${run_attempt}"
           gate_art=$(printf '%s' "$artifacts_json" | jq -c --arg name "$gate_art_name" '[.artifacts[] | select(.name == $name and (.expired | not))] | last // empty')
           if [ -z "$gate_art" ]; then
@@ -107,7 +121,7 @@ jobs:
           tmp_dir="${RUNNER_TEMP}/enact-gate-attestation-dir"
           rm -rf "$tmp_zip" "$tmp_dir" "$attestation_path"
           mkdir -p "$tmp_dir"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${gate_art_id}/zip" > "$tmp_zip"
+          gh_api_retry "repos/${GITHUB_REPOSITORY}/actions/artifacts/${gate_art_id}/zip" > "$tmp_zip"
           zip_bytes=$(wc -c < "$tmp_zip")
           if [ "$zip_bytes" -le 0 ] || [ "$zip_bytes" -gt 1048576 ]; then
             echo "::error::enact-promote: downloaded enact-gate-attestation zip size ${zip_bytes} out of bounds" >&2
