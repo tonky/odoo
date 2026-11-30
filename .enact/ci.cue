@@ -56,14 +56,14 @@ pipeline: {
 				case "$(uname -m)" in
 				  aarch64|arm64)
 				    P=linux-aarch64
-				    S_enact="2b736787368b917e5ac637324ad7f1aa40775c424ce3b76a876f1c20142a5d7f"
+				    S_enact="60cbac3a6fb6043786bd383cf9ff62baa44cf44d54df886fd5027461f0ebd4c3"
 				    S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
 				    S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
 				    S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
 				    ;;
 				  *)
 				    P=linux-x86_64
-				    S_enact="7bb5c92714f60a8c876ff51ae6f3900bc1c2ee5f884f6f498f4df3bdef3188d9"
+				    S_enact="c66e80e8319d2dad108d9fca541d90a732b556863c9156e258108150be500625"
 				    S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
 				    S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
 				    S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
@@ -71,7 +71,7 @@ pipeline: {
 				esac
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				tag="enact-bin-48275abc6d7fce7c"
+				tag="enact-bin-2b2c5e044b71b839"
 				base="https://github.com/tonky/odoo/releases/download/$tag"
 				cache_dir="/cache/shared/enact-bin/$tag/$P"
 				verify_dest() {
