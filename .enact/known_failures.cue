@@ -189,6 +189,7 @@ _addons: {
 		{test: "TestSnippets.test_cookie_bar_updates_gtag_consent", reason: "cookie_bar_updates_gtag_consent tour times out waiting for iframe editor preview in headless Chrome"},
 		{test: "TestSnippets.test_shape_color_sync_with_theme_color", reason: "shape_color_sync_with_theme_color tour times out waiting for iframe editor preview in headless Chrome"},
 		{test: "TestUi.test_17_website_edit_menus", reason: "[upstream-race, ci-intermittent, guard-repro=541, base=bb83296d, expiry=next-upstream-pin] ToolbarPlugin._updateToolbar checks !this.document.isConnected (still true on detached iframe) while defaultView is null, crashing getComputedStyle after menu-save iframe reload (recurring CI intermittent, deterministic Chrome 151 guard repro on identical base blob e736e657, board 440/539/541/546)"},
+		{test: "TestUiTranslate.test_admin_tour_rte_translator", reason: "[upstream-race, ci-intermittent, expiry=next-upstream-pin] pre-existing upstream Odoo Owl hydration race at step 13/93 (+38ms click before +273ms Owl startup, identical across #32 & #34, board 561/563/620-sol)"}
 	]
 	website_sale: {
 		known_failures: [
