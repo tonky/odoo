@@ -123,6 +123,7 @@ pipeline: schema.#Pipeline & {
 				}
 				let _isHeavy = strings.HasPrefix(addon, "pos_") || list.Contains([
 					"base", "web", "mail", "account", "sale", "point_of_sale", "website", "website_sale", "test_website",
+					"mass_mailing", "test_sale_product_configurators",
 				], addon)
 				let _res = [if _isHeavy {{cpus: 2.0, memory_mb: 3072}}, {cpus: 1.0, memory_mb: 2048}][0]
 				resources: _res

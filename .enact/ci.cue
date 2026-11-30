@@ -22,6 +22,14 @@ pipeline: {
 	}
 	ci: {
 		gate: true
+		dispatch: "work_stealing"
+		work_stealing: {
+			hosted_workers:      12
+			self_hosted_workers: 8
+			lease_ttl_sec:       300
+			heartbeat_sec:       60
+			max_worker_minutes:  60
+		}
 		soft_placement: {fallback_seconds: 15}
 		plan_artifact: true
 		scheduler: {makespan_tolerance: 1.05, max_matrix_size: 96}
