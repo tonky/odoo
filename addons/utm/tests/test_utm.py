@@ -194,3 +194,5 @@ class TestUtm(TestUTMCommon):
         ]:
             with self.subTest(name=name):
                 self.assertEqual(UtmMixin._split_name_and_count(name), (expected_name, expected_count))
+
+# work_stealing single-task live canary
