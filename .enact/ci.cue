@@ -24,6 +24,11 @@ pipeline: {
 		gate: true
 		soft_placement: {fallback_seconds: 15}
 		plan_artifact: true
+		dispatch:      "work_stealing"
+		work_stealing: {
+			hosted_workers:      1
+			self_hosted_workers: 1
+		}
 		scheduler: {makespan_tolerance: 1.05, max_matrix_size: 96}
 		history: {workflow: ".github/workflows/ci.yml"}
 		rerun: {labels: ["rerun", "showcase"], branch_prefixes: ["showcase/"]}
