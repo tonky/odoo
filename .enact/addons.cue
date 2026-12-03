@@ -546,6 +546,7 @@ _addons: {
 			"web_tour",
 		]
 		has_tests: true
+		test_install: ["google_calendar"]
 		template: "mail"
 	}
 	"calendar_sms": {

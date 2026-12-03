@@ -105,6 +105,11 @@ pipeline: schema.#Pipeline & {
 					[if addon == "account" {"addons/account_edi_proxy_client"}],
 					[if addon == "account" {"addons/sale"}],
 					[if addon == "account_edi_ubl_cii" {"addons/fleet"}],
+					[if addon == "calendar" {"addons/google_account"}],
+					[if addon == "test_base" {"addons/populate/cli"}],
+					[if addon == "test_base" {"addons/iot_drivers/cli"}],
+					[if addon == "test_lint" {"addons"}],
+					[if addon == "test_lint" {"odoo"}],
 					[if addon == "l10n_es_edi_tbai_pos" {"addons/account_peppol"}],
 					[if addon == "stock_delivery" {"addons/sale_management"}],
 					[if addon == "stock_delivery" {"addons/sale_pdf_quote_builder"}],
@@ -187,6 +192,9 @@ pipeline: schema.#Pipeline & {
 							}
 							if addon == "point_of_sale" {
 								timeout: "25m"
+							}
+							if addon == "payment_flutterwave" || addon == "payment_razorpay" || addon == "payment_nuvei" || addon == "crm_livechat" || addon == "mrp_subcontracting_dropshipping" {
+								timeout: "5m"
 							}
 						}]
 					}
