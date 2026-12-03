@@ -1,5 +1,5 @@
-# Trusted base-branch Postgres template cache seeder (483-opus, 485-sol, 518-sol).
-# Materializes all 8 Odoo base templates (`account`, `mail`, `sale`, `point_of_sale`,
+# Trusted base-branch Postgres template cache seeder (483-opus, 485-sol, 518-sol, 145-sol).
+# Materializes all 9 Odoo base templates (`base`, `account`, `mail`, `sale`, `point_of_sale`,
 # `website`, `hr`, `website_sale`, `stock_account`) into a clean `.enact/state/templates`
 # directory via `enact run`, verifies every `<template>-pg16-<init-digest>.dump` and its
 # companion `.files` directory exist as a 1-to-1 pair, and saves `templates-2-<os>-<sha>` on `enact`.
@@ -10,6 +10,7 @@ on:
       - enact
     paths:
       - setup/ci/post-start-postgres.sh
+      - helpers/odoo-env.sh
       - enve.lock
       - uv.lock
       - .enact/ci.cue
@@ -31,7 +32,7 @@ env:
   XDG_CACHE_HOME: /tmp/.cache
 jobs:
   seed-templates:
-    name: Seed Postgres Templates (8 Base Templates)
+    name: Seed Postgres Templates (9 Base Templates)
     if: ${{ github.event_name != 'pull_request' && (github.ref_name == 'enact' || github.ref_name == github.event.repository.default_branch) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -89,21 +90,21 @@ jobs:
           set -euo pipefail
           enact ci deps pull --remote signed
           enve run --locked -- uv sync --frozen --exact --quiet
-      - name: Materialize & Verify All 8 Odoo Base Templates (Clean Dir)
+      - name: Materialize & Verify All 9 Odoo Base Templates (Clean Dir)
         if: ${{ steps.cache_templates.outputs.cache-hit != 'true' }}
         run: |
           set -euo pipefail
           rm -rf .enact/state/templates
           mkdir -p .enact/state/templates
-          # One tiny representative addon per base template (mail, account, hr,
+          # One tiny representative addon per base template (base, mail, account, hr,
           # point_of_sale, sale, stock_account, website, website_sale).
-          for comp in analytic account_check_printing hr_address_extended l10n_ar_pos crm_sale_project l10n_ar_stock hr_slides l10n_ar_website_sale; do
+          for comp in auth_signup analytic account_check_printing hr_address_extended l10n_ar_pos crm_sale_project l10n_ar_stock hr_slides l10n_ar_website_sale; do
             echo "=== Seeding template via ${comp}:test ==="
             enact run --all --no-record -c "${comp}:test" || true
           done
           ls -la .enact/state/templates/
           missing=0
-          for tpl in mail account hr point_of_sale sale stock_account website website_sale; do
+          for tpl in base mail account hr point_of_sale sale stock_account website website_sale; do
             dumps=(.enact/state/templates/test_odoo_tpl_${tpl}-pg*-*.dump)
             if [ ! -f "${dumps[0]}" ]; then
               echo "::error::Missing dump for template test_odoo_tpl_${tpl}" >&2

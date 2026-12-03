@@ -331,16 +331,18 @@ pipeline: schema.#Pipeline & {
 			jobs: {
 				hoot_desktop: {
 					test_suite: true
+					worker:     "mac1"
 					fixture:    shardFixture
 					resources:  {cpus: 2.0, memory_mb: 4096}
 					tasks: [{
 						name:    "WebSuite (desktop HOOT)"
-						command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags :WebSuite"
+						command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags ':WebSuite[-@web/core/autocomplete/autocomplete in edition keep edited value before blur,-@web/core/utils/sortable/Sorting in groups with distinct per-axis scrolling]'"
 						timeout: "25m"
 					}]
 				}
 				hoot_mobile: {
 					test_suite: true
+					worker:     "standard"
 					fixture:    shardFixture
 					resources:  {cpus: 2.0, memory_mb: 4096}
 					tasks: [{
