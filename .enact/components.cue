@@ -179,7 +179,7 @@ pipeline: schema.#Pipeline & {
 					recorder:         "own"
 					recorded_by:      ["enact_footprint.py"]
 					record_resources: _res
-					let excluded = strings.Join([for f in meta.known_failures if f.os == "all" {",-/\(addon):\(f.test)"}], "")
+					let excluded = strings.Join([for f in meta.known_failures if f.os == "all" {[if f.cross_module {",-:\(f.test)"}, ",-/\(addon):\(f.test)"][0]}], "")
 					let darwin_excluded = strings.Join([for f in meta.known_failures if f.os == "darwin" {",-/\(addon):\(f.test)"}], "")
 					let max_failed = [if addon != "base" {"ODOO_TEST_MAX_FAILED_TESTS=10 "}, ""][0]
 					let install_addons = strings.Join(list.Concat([[addon], meta.test_install]), ",")
