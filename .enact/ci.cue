@@ -4,7 +4,8 @@ let J = pipeline.#jobs
 
 _stages: [
 	{name: "preflight", select: [J.lint], fail_fast: true, services: "disabled"},
-	{name: "tests", matrix: true, select: [J.test], fail_fast: false, services: "on_demand"},
+	{name: "repo_lint", select: [J.repo_lint], fail_fast: false, services: "on_demand"},
+	{name: "tests", matrix: true, select: [J.test, J.hoot_desktop, J.hoot_mobile], fail_fast: false, services: "on_demand"},
 ]
 
 pipeline: {
@@ -13,7 +14,7 @@ pipeline: {
 		arch_independent: true
 		paths:            [".enact/state/templates"]
 		version:          "2"
-		used_by: jobs: ["test", "pylint"]
+		used_by: jobs: ["test", "pylint", "repo_lint", "hoot_desktop", "hoot_mobile"]
 	}
 	toolchain: python: {
 		package_manager: "uv"

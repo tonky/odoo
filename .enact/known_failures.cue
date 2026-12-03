@@ -152,7 +152,7 @@ _addons: {
 		{test: "TestPortalSaleTimesheet.test_sale_timesheet_linked_to_draft_sol_portal", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] Community test sets Enterprise-only field account.analytic.line.validated; reproduced on base 35759cd2 (board 467)"},
 	]
 	auth_timeout: known_failures: [
-		{test: "TestAuthTimeoutHttp.test_auth_timeout_tour", reason: "[upstream-race, base=ad6d1d92, expiry=next-upstream-pin] inactivity tour reproduced 2/2 on mac1 in A1 & A2 waiting 10s for identity form under Chrome 151 (board 084-sol)"},
+		{test: "TestAuthTimeoutHttp.test_auth_timeout_tour", reason: "[provisional-upstream-race, base=ad6d1d92, expiry=next-upstream-pin] inactivity tour failed 2/2 on mac1 under Chrome 151 with two distinct signatures: A1 timed out at step 2 waiting 10s for the identity form, while A2 passed identity/password confirmation and failed at step 7 because RPC remained blocked; attribution provisional pending complete-source and recording controls (board 084-sol/115-sol)"},
 	]
 	test_base: known_failures: [
 		{test: "TestLxml.test_aria_preserved", reason: "[upstream-toolchain, base=ad6d1d92, expiry=next-upstream-pin] newer lxml_html_clean in enve.lock strips role/aria-live despite Odoo monkeypatch (board 075-sol)"},
@@ -165,12 +165,16 @@ _addons: {
 		{test: "TestWebsiteAllPerformance.test_perf_sql_queries_shop", reason: "_check_url_hot_query('/shop'): 55 queries run, the test expects 56 (product_ribbon query count differs by 1 with demo data)"},
 		{test: "TestWebsiteAllPerformanceShop.test_perf_sql_queries_shop", reason: "_check_url_hot_query('/shop'): 55 queries run, the test expects 56 (product_ribbon query count differs by 1 with demo data)"},
 	]
+	html_editor: known_failures: [
+		{test: "WebSuite", cross_module: true, reason: "cross-module desktop HOOT suite moved to dedicated budgeted web_hoot:hoot_desktop job so html_editor:test shards stay within budget without duplicating @html_editor HOOT cases (board 117-sol/122-sol)"},
+		{test: "MobileWebSuite", cross_module: true, reason: "cross-module mobile HOOT suite moved to dedicated budgeted web_hoot:hoot_mobile job so html_editor:test shards stay within budget without duplicating @html_editor HOOT cases (board 117-sol/122-sol)"},
+	]
 	web: known_failures: [
 		{test: "TestMenusDemoLight.test_01_click_apps_menus_as_demo", reason: "the clickbot times out (30 s) waiting for the apps menu as demo"},
 		{test: "TestCloc.test_cloc_user_space", reason: "[upstream-race, base=ad6d1d92, expiry=next-upstream-pin] tour clicks debug menu 36-47ms before Apps get_views completes (reproduced 2/2 in A1 & A2, debug_items.js:82, board 069-sol/098-sol)"},
-		{test: "WebSuite", cross_module: true, reason: "runs the whole-repo HOOT JS test suite (3600 s timeout) across all installed modules in one browser_js call; module-free -:WebSuite required by Odoo TagsSelector (board 110-sol)"},
+		{test: "WebSuite", cross_module: true, reason: "cross-module desktop HOOT suite moved to dedicated budgeted web_hoot:hoot_desktop job so web:test shards stay within budget; module-free -:WebSuite required by Odoo TagsSelector (board 110-sol/117-sol)"},
 		{test: "HootSuite.test_hoot", reason: "runs the HOOT framework self-test suite (1800 s timeout) in browser_js (renamed from WebSuite.test_hoot in Odoo 20.1)"},
-		{test: "MobileWebSuite", cross_module: true, reason: "runs the whole-repo mobile HOOT JS test suite (2100 s timeout) in browser_js; module-free -:MobileWebSuite required by Odoo TagsSelector (board 110-sol)"},
+		{test: "MobileWebSuite", cross_module: true, reason: "cross-module mobile HOOT suite moved to dedicated budgeted web_hoot:hoot_mobile job so web:test shards stay within budget; module-free -:MobileWebSuite required by Odoo TagsSelector (board 110-sol/117-sol)"},
 	]
 	website: known_failures: [
 		{test: "Crawler.test_10_crawl_public", reason: "crawls every URL across all installed website modules in the shared template DB, hitting demo routes outside website"},

@@ -133,7 +133,7 @@ pipeline: schema.#Pipeline & {
 				], addon)
 				let _res = [if _isHeavy {{cpus: 2.0, memory_mb: 3072}}, {cpus: 1.0, memory_mb: 2048}][0]
 				resources: _res
-				if meta.has_tests {
+				if meta.has_tests && addon != "test_lint" {
 					shards: "auto"
 					target_scope: #OdooTargetScope & {
 						default_target: "/\(addon)"
@@ -264,12 +264,28 @@ pipeline: schema.#Pipeline & {
 			resources: {cpus: 2.0, memory_mb: 3072}
 		}
 		"test_lint": {
-			target_scope: tests: [
-				"odoo/addons/test_lint/tests/test_[!p]*.py",
-				"odoo/addons/test_lint/tests/test_p[!y]*.py",
-			]
-			recorder: "own"
-			jobs: test: tasks: [{command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i test_lint -u test_lint --test-enable --stop-after-init --test-tags {targets_tags},-/test_lint:TestPyLint"}]
+			jobs: repo_lint: {
+				target_scope: #OdooTargetScope & {
+					default_target: "/test_lint"
+					tests: [
+						"odoo/addons/test_lint/tests/test_[!p]*.py",
+						"odoo/addons/test_lint/tests/test_p[!y]*.py",
+					]
+					rules: [
+						{match: ["addons/**/*.py", "odoo/**/*.py"], engine: "python"},
+						{match: ["odoo/addons/test_lint/**/*.js", "odoo/addons/test_lint/**/*.xml", "odoo/addons/test_lint/**/*.csv"], action: "full_component"},
+					]
+				}
+				recorder:         "own"
+				recorded_by:      ["enact_footprint.py"]
+				record_resources: {cpus: 1.0, memory_mb: 2048}
+				fixture:          shardFixture
+				tasks: [{
+					name:    "Repository Lint (test_lint)"
+					command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i test_lint -u test_lint --test-enable --stop-after-init --test-tags {targets_tags},-/test_lint:TestPyLint"
+					timeout: "15m"
+				}]
+			}
 			jobs: pylint: {
 				fixture: shardFixture
 				tasks: [{
@@ -277,6 +293,62 @@ pipeline: schema.#Pipeline & {
 					command: "bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i test_lint -u test_lint --test-enable --stop-after-init --test-tags /test_lint:TestPyLint"
 					timeout: "20m"
 				}]
+			}
+		}
+		"web_hoot": {
+			description: "Dedicated budgeted desktop and mobile HOOT browser test suites (WebSuite & MobileWebSuite)"
+			title:       "Odoo HOOT Browser Suites (Desktop & Mobile)"
+			kind:        "app"
+			domain:      "web"
+			technology:  "python"
+			root:        "addons/web"
+			watch_paths: []
+			depends_on:  ["web", "html_editor", "bus", "web_tour", "base_import", "base_import_module", "api_doc", "mysubscription", "web_unsplash"]
+			resources:   {cpus: 2.0, memory_mb: 4096}
+			workspace_scope: {
+				include_dependencies: true
+				include:              _templates["base"].addon_dirs
+			}
+			services: db: schema.#PostgresService & {
+				name:     "db"
+				user:     "odoo"
+				database: "postgres"
+				port:     5436
+				enact: {
+					template:      "test_odoo_tpl_base"
+					template_init: "bash setup/ci/post-start-postgres.sh base"
+					template_inputs: {
+						include: list.Concat([[
+							"odoo-bin", "uv.lock", "pyproject.toml", "enve.lock",
+							"setup/ci/post-start-postgres.sh",
+							"helpers/odoo-runner.sh", "helpers/odoo-env.sh",
+							"helpers/odoo-manifests.sh", "odoo/**",
+						], _templates["base"].addon_dirs])
+						exclude: ["**/tests/**", "odoo/addons/test_*/**"]
+					}
+				}
+			}
+			jobs: {
+				hoot_desktop: {
+					test_suite: true
+					fixture:    shardFixture
+					resources:  {cpus: 2.0, memory_mb: 4096}
+					tasks: [{
+						name:    "WebSuite (desktop HOOT)"
+						command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags :WebSuite"
+						timeout: "25m"
+					}]
+				}
+				hoot_mobile: {
+					test_suite: true
+					fixture:    shardFixture
+					resources:  {cpus: 2.0, memory_mb: 4096}
+					tasks: [{
+						name:    "MobileWebSuite (mobile HOOT)"
+						command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags :MobileWebSuite"
+						timeout: "25m"
+					}]
+				}
 			}
 		}
 		"root": {
