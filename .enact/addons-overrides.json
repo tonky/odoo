@@ -3,6 +3,9 @@
     "account_edi_ubl_cii": {
       "extra_test_install": ["sale", "account_fleet"]
     },
+    "calendar": {
+      "extra_test_install": ["google_calendar"]
+    },
     "l10n_latam_check": {
       "extra_test_install": ["l10n_ar"]
     }

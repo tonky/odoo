@@ -310,12 +310,9 @@ export class PosDataPlugin extends Plugin {
             }
         }
 
-        this.indexedDB.readAll(Object.keys(this.opts.databaseTable)).then((data) => {
-            if (!data) {
-                return;
-            }
-
-            for (const [model, records] of Object.entries(data)) {
+        const existingData = await this.indexedDB.readAll(Object.keys(this.opts.databaseTable));
+        if (existingData) {
+            for (const [model, records] of Object.entries(existingData)) {
                 const key = this.opts.databaseTable[model].key;
                 const keysToDelete = [];
 
@@ -365,10 +362,10 @@ export class PosDataPlugin extends Plugin {
                 }
 
                 if (keysToDelete.length) {
-                    this.indexedDB.delete(model, keysToDelete);
+                    await this.indexedDB.delete(model, keysToDelete);
                 }
             }
-        });
+        }
 
         return data;
     }

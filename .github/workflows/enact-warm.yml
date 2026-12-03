@@ -36,8 +36,89 @@ jobs:
       group: warm-l1-linux-x64
       cancel-in-progress: false
     steps:
+    - name: Select Warm Targets
+      id: warm_select
+      run: |-
+        set -eu
+        zero_sha="0000000000000000000000000000000000000000"
+        full_warm=0
+        if [ "${ENACT_EVENT_NAME:-}" != "push" ]; then
+          full_warm=1
+        elif [ -z "${ENACT_PUSH_BEFORE:-}" ] || [ "${ENACT_PUSH_BEFORE:-}" = "$zero_sha" ] || [ -z "${ENACT_PUSH_SHA:-}" ]; then
+          full_warm=1
+        fi
+        files_tmp=$(mktemp)
+        trap 'rm -f "$files_tmp"' EXIT
+        if [ "$full_warm" = "0" ]; then
+          if [ -n "${ENACT_CHANGED_FILES_FILE:-}" ] && [ -f "$ENACT_CHANGED_FILES_FILE" ]; then
+            cat "$ENACT_CHANGED_FILES_FILE" > "$files_tmp"
+          elif command -v gh >/dev/null 2>&1 && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+            if raw_json=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${ENACT_PUSH_BEFORE}...${ENACT_PUSH_SHA}" 2>/dev/null); then
+              count=$(printf '%s' "$raw_json" | jq -r '.files | length' 2>/dev/null || echo 300)
+              if [ "${count:-300}" -ge 300 ]; then
+                full_warm=1
+              else
+                printf '%s' "$raw_json" | jq -r '.files[].filename' > "$files_tmp" 2>/dev/null || full_warm=1
+              fi
+            else
+              full_warm=1
+            fi
+          else
+            full_warm=1
+          fi
+        fi
+        node=false
+        python=false
+        go=false
+        if [ "$full_warm" = "1" ]; then
+          node="${ENACT_WARM_HAS_NODE:-false}"
+          python="${ENACT_WARM_HAS_PYTHON:-false}"
+          go="${ENACT_WARM_HAS_GO:-false}"
+        else
+          while IFS= read -r f || [ -n "$f" ]; do
+            [ -n "$f" ] || continue
+            if [ "${ENACT_WARM_HAS_NODE:-false}" = "true" ]; then
+              case "$f" in
+                package.json|*/package.json|pnpm-lock.yaml|*/pnpm-lock.yaml|package-lock.json|*/package-lock.json|yarn.lock|*/yarn.lock|bun.lock|*/bun.lock|bun.lockb|*/bun.lockb|enve.lock|*/enve.lock|enve.cue|*/enve.cue)
+                  node=true ;;
+              esac
+            fi
+            if [ "${ENACT_WARM_HAS_PYTHON:-false}" = "true" ]; then
+              case "$f" in
+                uv.lock|*/uv.lock|pyproject.toml|*/pyproject.toml|requirements.txt|*/requirements.txt|poetry.lock|*/poetry.lock|enve.lock|*/enve.lock|enve.cue|*/enve.cue)
+                  python=true ;;
+              esac
+            fi
+            if [ "${ENACT_WARM_HAS_GO:-false}" = "true" ]; then
+              case "$f" in
+                *.go|go.mod|*/go.mod|go.sum|*/go.sum|go.work|go.work.sum|enve.lock|*/enve.lock|enve.cue|*/enve.cue)
+                  go=true ;;
+              esac
+            fi
+          done < "$files_tmp"
+        fi
+        any=false
+        if [ "$node" = "true" ] || [ "$python" = "true" ] || [ "$go" = "true" ]; then
+          any=true
+        fi
+        {
+          echo "any=$any"
+          echo "node=$node"
+          echo "python=$python"
+          echo "go=$go"
+        } >> "$GITHUB_OUTPUT"
+        echo "Warm selection (event=${ENACT_EVENT_NAME:-}, full=$full_warm): any=$any node=$node python=$python go=$go"
+      env:
+        ENACT_EVENT_NAME: ${{ github.event_name }}
+        ENACT_PUSH_BEFORE: ${{ github.event.before }}
+        ENACT_PUSH_SHA: ${{ github.sha }}
+        ENACT_WARM_HAS_GO: "false"
+        ENACT_WARM_HAS_NODE: "false"
+        ENACT_WARM_HAS_PYTHON: "true"
+        GH_TOKEN: ${{ github.token }}
     - name: Probe Runner Caches
       id: runner_caches
+      if: ${{ steps.warm_select.outputs.any == 'true' }}
       run: |
         set -euo pipefail
         host="${ENACT_HOST_CACHE:-}"
@@ -55,7 +136,7 @@ jobs:
         printf 'Host cache: %s\n' "${host:-none}"
     - name: Checkout Repository (sparse) from the Host Mirror
       id: host_checkout
-      if: ${{ steps.runner_caches.outputs.host != '' }}
+      if: ${{ steps.runner_caches.outputs.host != '' && steps.warm_select.outputs.any == 'true' }}
       continue-on-error: true
       run: |
         set -euo pipefail
@@ -228,6 +309,8 @@ jobs:
           bin
           enve.cue
           enve.lock
+          enve/lint/enve.cue
+          enve/lint/enve.lock
           odoo-bin
           requirements.txt
           setup.py
@@ -329,6 +412,8 @@ jobs:
           addons/base_sparse_field
           addons/board
           addons/calendar
+          addons/google_calendar
+          addons/google_account
           addons/calendar_sms
           addons/cloud_storage
           addons/cloud_storage_azure
@@ -374,9 +459,7 @@ jobs:
           addons/gamification
           addons/gamification_sale_crm
           addons/sale_crm
-          addons/google_account
           addons/google_address_autocomplete
-          addons/google_calendar
           addons/google_recaptcha
           addons/hr_address_extended
           addons/hr_attendance
@@ -809,7 +892,6 @@ jobs:
           addons/purchase_repair
           addons/purchase_requisition
           addons/purchase_requisition_stock
-          MANIFEST.in
           addons/sale_gelato
           addons/sale_gelato_stock
           addons/sale_loyalty
@@ -836,6 +918,8 @@ jobs:
           addons/survey_crm
           odoo/addons/test_assetsbundle
           odoo/addons/test_base
+          addons/populate/cli
+          addons/iot_drivers/cli
           addons/test_base_automation
           addons/test_crm_full
           addons/website_crm
@@ -864,6 +948,7 @@ jobs:
           odoo/addons/test_inherits_depends
           odoo/addons/test_l10n
           odoo/addons/test_lint
+          addons
           addons/test_mail
           addons/test_mail_full
           addons/test_mail_sms
@@ -914,7 +999,7 @@ jobs:
           .enact/ci.cue
     - name: Checkout Repository (sparse)
       id: sparse_checkout
-      if: ${{ steps.runner_caches.outputs.host == '' || steps.host_checkout.outcome == 'failure' }}
+      if: ${{ steps.runner_caches.outputs.host == '' || steps.host_checkout.outcome == 'failure' && steps.warm_select.outputs.any == 'true' }}
       run: |
         set -euo pipefail
         url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
@@ -1050,6 +1135,8 @@ jobs:
           bin
           enve.cue
           enve.lock
+          enve/lint/enve.cue
+          enve/lint/enve.lock
           odoo-bin
           requirements.txt
           setup.py
@@ -1151,6 +1238,8 @@ jobs:
           addons/base_sparse_field
           addons/board
           addons/calendar
+          addons/google_calendar
+          addons/google_account
           addons/calendar_sms
           addons/cloud_storage
           addons/cloud_storage_azure
@@ -1196,9 +1285,7 @@ jobs:
           addons/gamification
           addons/gamification_sale_crm
           addons/sale_crm
-          addons/google_account
           addons/google_address_autocomplete
-          addons/google_calendar
           addons/google_recaptcha
           addons/hr_address_extended
           addons/hr_attendance
@@ -1631,7 +1718,6 @@ jobs:
           addons/purchase_repair
           addons/purchase_requisition
           addons/purchase_requisition_stock
-          MANIFEST.in
           addons/sale_gelato
           addons/sale_gelato_stock
           addons/sale_loyalty
@@ -1658,6 +1744,8 @@ jobs:
           addons/survey_crm
           odoo/addons/test_assetsbundle
           odoo/addons/test_base
+          addons/populate/cli
+          addons/iot_drivers/cli
           addons/test_base_automation
           addons/test_crm_full
           addons/website_crm
@@ -1686,6 +1774,7 @@ jobs:
           odoo/addons/test_inherits_depends
           odoo/addons/test_l10n
           odoo/addons/test_lint
+          addons
           addons/test_mail
           addons/test_mail_full
           addons/test_mail_sms
@@ -1735,28 +1824,29 @@ jobs:
           addons/website_timesheet
           .enact/ci.cue
     - name: Fetch enact & enve
+      if: ${{ steps.warm_select.outputs.any == 'true' }}
       timeout-minutes: 5
       run: |
         set -euo pipefail
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="ae5a0d98ffd56f0076df7938da05f997c0a9140f2500313578cb0e93f54bec01"
-            S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+            S_enact="ed759ba231b3615abc59ad78319cd0074dd9ad164ee35c070bd8768829aabb20"
+            S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
             S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
-            S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+            S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="ab8f75bccdc8da40143e947e94c242df557809fa319d031e3405ab6f56c5607d"
-            S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
-            S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
-            S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+            S_enact="210ff094fd41badca64dafd7d46614099177d77d8e0850ab4440f5a9b3195591"
+            S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
+            S_loader="c5597efa8ea623eeba7269c6fbfa806c5610193ccb25675fdf493af6dc17b1da"
+            S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-4d324ccdd09f5cc3"
+        tag="enact-bin-bf1957457fc705b5"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -1808,6 +1898,7 @@ jobs:
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds
+      if: ${{ steps.warm_select.outputs.any == 'true' }}
       run: |
         P="$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/^darwin$/macos/')-$(uname -m | sed 's/^arm64$/aarch64/')"
         if [ -n "${ENACT_BINARIES_DIR:-}" ]; then
@@ -1829,11 +1920,12 @@ jobs:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Ensure enve & enact CLI on PATH
       id: setup-runner
+      if: ${{ steps.warm_select.outputs.any == 'true' }}
       run: enact ci setup-runner
     - parallel:
       - name: Restore Python build & venv cache
         id: python_l1_cache
-        if: hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == ''
+        if: ${{ hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.warm_select.outputs.python == 'true' }}
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
@@ -1843,7 +1935,7 @@ jobs:
             /tmp/.cache/pip
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
     - name: Record Restored Package Caches
-      if: steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      if: ${{ steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && steps.warm_select.outputs.any == 'true' }}
       continue-on-error: true
       run: enact ci cache-delta record
       env:
@@ -1852,33 +1944,33 @@ jobs:
           python_l1_cache /tmp/.cache/pip
         ENACT_CACHE_HITS: python_l1_cache=${{ steps.python_l1_cache.outputs.cache-hit }}
     - name: Pull Dependencies via enve
-      if: ${{ steps.python_l1_cache.outputs.cache-hit != 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' }}
+      if: ${{ steps.warm_select.outputs.python == 'true' && steps.python_l1_cache.outputs.cache-hit != 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' }}
       run: enact ci deps pull --remote signed
       env:
         AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID || env.R2_READ_ACCESS_KEY_ID }}
         AWS_REGION: auto
         AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY || env.R2_READ_SECRET_ACCESS_KEY }}
-        ENACT_ENVIRONMENT_DIRS: "[\".\",\".github\",\"addons/account\",\"addons/account_check_printing\",\"addons/account_debit_note\",\"addons/account_edi_proxy_client\",\"addons/account_edi_ubl_cii\",\"addons/account_fleet\",\"addons/account_hr_expense\",\"addons/account_payment\",\"addons/account_payment_custom\",\"addons/account_peppol\",\"addons/account_qr_code_emv\",\"addons/account_qr_code_sepa\",\"addons/account_tax_python\",\"addons/account_test\",\"addons/account_update_tax_tags\",\"addons/analytic\",\"addons/api_doc\",\"addons/attachment_indexation\",\"addons/auth_ldap\",\"addons/auth_oauth\",\"addons/auth_passkey\",\"addons/auth_passkey_portal\",\"addons/auth_password_policy\",\"addons/auth_password_policy_portal\",\"addons/auth_password_policy_signup\",\"addons/auth_signup\",\"addons/auth_timeout\",\"addons/auth_totp\",\"addons/auth_totp_mail\",\"addons/auth_totp_portal\",\"addons/barcodes\",\"addons/barcodes_gs1_nomenclature\",\"addons/base_address_extended\",\"addons/base_automation\",\"addons/base_geolocalize\",\"addons/base_import\",\"addons/base_import_module\",\"addons/base_install_request\",\"addons/base_report_paper_muncher\",\"addons/base_report_wkhtmltox\",\"addons/base_setup\",\"addons/base_sparse_field\",\"addons/board\",\"addons/bus\",\"addons/calendar\",\"addons/calendar_sms\",\"addons/certificate\",\"addons/cloud_storage\",\"addons/cloud_storage_azure\",\"addons/cloud_storage_google\",\"addons/cloud_storage_migration\",\"addons/contacts\",\"addons/crm\",\"addons/crm_iap_enrich\",\"addons/crm_iap_mine\",\"addons/crm_livechat\",\"addons/crm_mail_plugin\",\"addons/crm_sale_project\",\"addons/crm_sms\",\"addons/data_recycle\",\"addons/delivery\",\"addons/digest\",\"addons/event\",\"addons/event_booth\",\"addons/event_booth_sale\",\"addons/event_crm\",\"addons/event_crm_sale\",\"addons/event_product\",\"addons/event_sale\",\"addons/event_sms\",\"addons/fleet\",\"addons/fleet_maintenance\",\"addons/gamification\",\"addons/gamification_sale_crm\",\"addons/google_account\",\"addons/google_address_autocomplete\",\"addons/google_calendar\",\"addons/google_gmail\",\"addons/google_recaptcha\",\"addons/hr\",\"addons/hr_address_extended\",\"addons/hr_attendance\",\"addons/hr_calendar\",\"addons/hr_calendar_google\",\"addons/hr_event\",\"addons/hr_expense\",\"addons/hr_fleet\",\"addons/hr_gamification\",\"addons/hr_holidays\",\"addons/hr_holidays_attendance\",\"addons/hr_livechat\",\"addons/hr_maintenance\",\"addons/hr_presence\",\"addons/hr_recruitment\",\"addons/hr_recruitment_sms\",\"addons/hr_recruitment_survey\",\"addons/hr_slides\",\"addons/hr_survey\",\"addons/hr_timesheet\",\"addons/hr_timesheet_attendance\",\"addons/hr_work_entry\",\"addons/html_builder\",\"addons/html_editor\",\"addons/http_routing\",\"addons/iap\",\"addons/iap_crm\",\"addons/iap_mail\",\"addons/im_livechat\",\"addons/iot_drivers\",\"addons/iot_webserial\",\"addons/l10n_account_edi_ubl_cii_tests\",\"addons/l10n_account_withholding_tax\",\"addons/l10n_account_withholding_tax_pos\",\"addons/l10n_ae\",\"addons/l10n_ae_pos\",\"addons/l10n_ae_ubl_pint\",\"addons/l10n_anz_ubl_pint\",\"addons/l10n_ar\",\"addons/l10n_ar_pos\",\"addons/l10n_ar_stock\",\"addons/l10n_ar_website_sale\",\"addons/l10n_ar_withholding\",\"addons/l10n_at\",\"addons/l10n_au\",\"addons/l10n_bd\",\"addons/l10n_be\",\"addons/l10n_be_pos\",\"addons/l10n_be_pos_restaurant\",\"addons/l10n_be_pos_sale\",\"addons/l10n_bf\",\"addons/l10n_bg\",\"addons/l10n_bg_ledger\",\"addons/l10n_bh\",\"addons/l10n_bh_pos\",\"addons/l10n_bj\",\"addons/l10n_bo\",\"addons/l10n_br\",\"addons/l10n_br_sales\",\"addons/l10n_br_website_sale\",\"addons/l10n_ca\",\"addons/l10n_cd\",\"addons/l10n_cf\",\"addons/l10n_cg\",\"addons/l10n_ch\",\"addons/l10n_ch_pos\",\"addons/l10n_ci\",\"addons/l10n_cl\",\"addons/l10n_cm\",\"addons/l10n_cn\",\"addons/l10n_co\",\"addons/l10n_co_pos\",\"addons/l10n_cr\",\"addons/l10n_cy\",\"addons/l10n_cz\",\"addons/l10n_de\",\"addons/l10n_din5008\",\"addons/l10n_din5008_expense\",\"addons/l10n_din5008_purchase\",\"addons/l10n_din5008_repair\",\"addons/l10n_din5008_sale\",\"addons/l10n_din5008_stock\",\"addons/l10n_dk\",\"addons/l10n_dk_fik\",\"addons/l10n_do\",\"addons/l10n_dz\",\"addons/l10n_ec\",\"addons/l10n_ec_sale\",\"addons/l10n_ec_website_sale\",\"addons/l10n_ee\",\"addons/l10n_eg\",\"addons/l10n_eg_edi_eta\",\"addons/l10n_eg_edi_pos\",\"addons/l10n_es\",\"addons/l10n_es_edi_facturae\",\"addons/l10n_es_edi_sii\",\"addons/l10n_es_edi_tbai\",\"addons/l10n_es_edi_tbai_pos\",\"addons/l10n_es_edi_verifactu\",\"addons/l10n_es_edi_verifactu_pos\",\"addons/l10n_es_pos\",\"addons/l10n_es_stock\",\"addons/l10n_es_stock_batch\",\"addons/l10n_es_website_sale\",\"addons/l10n_es_website_sale_id_type\",\"addons/l10n_et\",\"addons/l10n_eu_account_vies\",\"addons/l10n_eu_oss\",\"addons/l10n_fi\",\"addons/l10n_fi_sale\",\"addons/l10n_fr\",\"addons/l10n_fr_account\",\"addons/l10n_fr_facturx_chorus_pro\",\"addons/l10n_fr_hr_holidays\",\"addons/l10n_fr_payment\",\"addons/l10n_fr_pdp\",\"addons/l10n_fr_pdp_penalty_rate\",\"addons/l10n_fr_pdp_pos\",\"addons/l10n_fr_pos_cert\",\"addons/l10n_ga\",\"addons/l10n_gcc_invoice\",\"addons/l10n_gcc_invoice_stock_account\",\"addons/l10n_gcc_pos\",\"addons/l10n_ge\",\"addons/l10n_gf\",\"addons/l10n_gn\",\"addons/l10n_gp\",\"addons/l10n_gq\",\"addons/l10n_gr\",\"addons/l10n_gr_edi\",\"addons/l10n_gr_edi_delivery_note\",\"addons/l10n_gr_edi_e_invoo\",\"addons/l10n_gr_edi_e_invoo_bridge\",\"addons/l10n_gt\",\"addons/l10n_gw\",\"addons/l10n_hk\",\"addons/l10n_hn\",\"addons/l10n_hr\",\"addons/l10n_hr_edi\",\"addons/l10n_hr_kuna\",\"addons/l10n_hu\",\"addons/l10n_hu_edi\",\"addons/l10n_id\",\"addons/l10n_id_efaktur_coretax\",\"addons/l10n_id_pos\",\"addons/l10n_id_pos_self_order_qris\",\"addons/l10n_ie\",\"addons/l10n_il\",\"addons/l10n_in\",\"addons/l10n_in_boe\",\"addons/l10n_in_edi\",\"addons/l10n_in_ewaybill\",\"addons/l10n_in_ewaybill_irn\",\"addons/l10n_in_ewaybill_stock\",\"addons/l10n_in_hr_holidays\",\"addons/l10n_in_pos\",\"addons/l10n_in_purchase_stock\",\"addons/l10n_in_sale\",\"addons/l10n_in_sale_stock\",\"addons/l10n_in_stock\",\"addons/l10n_iq\",\"addons/l10n_it\",\"addons/l10n_it_edi\",\"addons/l10n_it_edi_doi\",\"addons/l10n_it_edi_sale\",\"addons/l10n_it_stock_ddt\",\"addons/l10n_jo\",\"addons/l10n_jo_edi\",\"addons/l10n_jo_edi_pos\",\"addons/l10n_jp\",\"addons/l10n_jp_purchase\",\"addons/l10n_jp_sale\",\"addons/l10n_jp_stock\",\"addons/l10n_jp_ubl_pint\",\"addons/l10n_ke\",\"addons/l10n_ke_edi_tremol\",\"addons/l10n_kh\",\"addons/l10n_km\",\"addons/l10n_kr\",\"addons/l10n_kr_sale\",\"addons/l10n_kw\",\"addons/l10n_kz\",\"addons/l10n_la\",\"addons/l10n_latam_check\",\"addons/l10n_latam_invoice_document\",\"addons/l10n_lb_account\",\"addons/l10n_lk\",\"addons/l10n_lt\",\"addons/l10n_lu\",\"addons/l10n_lv\",\"addons/l10n_ma\",\"addons/l10n_mc\",\"addons/l10n_mk\",\"addons/l10n_ml\",\"addons/l10n_mm\",\"addons/l10n_mn\",\"addons/l10n_mq\",\"addons/l10n_mr\",\"addons/l10n_mt\",\"addons/l10n_mt_pos\",\"addons/l10n_mu_account\",\"addons/l10n_mx\",\"addons/l10n_my\",\"addons/l10n_my_edi\",\"addons/l10n_my_edi_pos\",\"addons/l10n_my_ubl_pint\",\"addons/l10n_mz\",\"addons/l10n_ne\",\"addons/l10n_ng\",\"addons/l10n_nl\",\"addons/l10n_no\",\"addons/l10n_nz\",\"addons/l10n_om\",\"addons/l10n_pa\",\"addons/l10n_pe\",\"addons/l10n_pe_pos\",\"addons/l10n_ph\",\"addons/l10n_ph_invoice\",\"addons/l10n_ph_sale\",\"addons/l10n_pk\",\"addons/l10n_pk_edi\",\"addons/l10n_pk_edi_pos\",\"addons/l10n_pl\",\"addons/l10n_pl_edi\",\"addons/l10n_pl_edi_batch\",\"addons/l10n_pl_edi_jst\",\"addons/l10n_pl_edi_offline\",\"addons/l10n_pt\",\"addons/l10n_qa\",\"addons/l10n_re\",\"addons/l10n_ro\",\"addons/l10n_ro_edi\",\"addons/l10n_ro_edi_stock\",\"addons/l10n_rs\",\"addons/l10n_rs_edi\",\"addons/l10n_rw\",\"addons/l10n_sa\",\"addons/l10n_sa_edi\",\"addons/l10n_sa_edi_pos\",\"addons/l10n_sa_pos\",\"addons/l10n_se\",\"addons/l10n_sg\",\"addons/l10n_sg_ubl_pint\",\"addons/l10n_si\",\"addons/l10n_sk\",\"addons/l10n_sn\",\"addons/l10n_syscohada\",\"addons/l10n_td\",\"addons/l10n_test_pos_qr_payment\",\"addons/l10n_tg\",\"addons/l10n_th\",\"addons/l10n_tn\",\"addons/l10n_tr\",\"addons/l10n_tw\",\"addons/l10n_tw_edi_ecpay\",\"addons/l10n_tw_edi_ecpay_pos\",\"addons/l10n_tw_edi_ecpay_sale\",\"addons/l10n_tw_edi_ecpay_website_sale\",\"addons/l10n_tz_account\",\"addons/l10n_ua\",\"addons/l10n_ug\",\"addons/l10n_uk\",\"addons/l10n_us\",\"addons/l10n_us_account\",\"addons/l10n_uy\",\"addons/l10n_uz\",\"addons/l10n_ve\",\"addons/l10n_vn\",\"addons/l10n_vn_edi_viettel\",\"addons/l10n_vn_edi_viettel_pos\",\"addons/l10n_vn_edi_viettel_stock\",\"addons/l10n_yt\",\"addons/l10n_za\",\"addons/l10n_zm_account\",\"addons/link_tracker\",\"addons/loyalty\",\"addons/lunch\",\"addons/mail\",\"addons/mail_bot\",\"addons/mail_bot_hr\",\"addons/mail_group\",\"addons/mail_plugin\",\"addons/mail_tracking\",\"addons/mail_tracking_mass_mailing\",\"addons/mail_tracking_sms\",\"addons/maintenance\",\"addons/marketing_card\",\"addons/marketing_card_event\",\"addons/mass_mailing\",\"addons/mass_mailing_crm\",\"addons/mass_mailing_crm_sms\",\"addons/mass_mailing_event\",\"addons/mass_mailing_event_sms\",\"addons/mass_mailing_event_track\",\"addons/mass_mailing_event_track_sms\",\"addons/mass_mailing_sale\",\"addons/mass_mailing_sale_sms\",\"addons/mass_mailing_slides\",\"addons/mass_mailing_sms\",\"addons/mass_mailing_themes\",\"addons/microsoft_account\",\"addons/microsoft_calendar\",\"addons/microsoft_outlook\",\"addons/mrp\",\"addons/mrp_account\",\"addons/mrp_delivery\",\"addons/mrp_landed_costs\",\"addons/mrp_product_expiry\",\"addons/mrp_repair\",\"addons/mrp_subcontracting\",\"addons/mrp_subcontracting_account\",\"addons/mrp_subcontracting_dropshipping\",\"addons/mrp_subcontracting_landed_costs\",\"addons/mrp_subcontracting_purchase\",\"addons/mysubscription\",\"addons/onboarding\",\"addons/partner_autocomplete\",\"addons/partnership\",\"addons/payment\",\"addons/payment_adyen\",\"addons/payment_aps\",\"addons/payment_asiapay\",\"addons/payment_authorize\",\"addons/payment_buckaroo\",\"addons/payment_custom\",\"addons/payment_demo\",\"addons/payment_dpo\",\"addons/payment_ecpay\",\"addons/payment_flutterwave\",\"addons/payment_iyzico\",\"addons/payment_mercado_pago\",\"addons/payment_mollie\",\"addons/payment_nuvei\",\"addons/payment_paymob\",\"addons/payment_paypal\",\"addons/payment_payu\",\"addons/payment_qfpay\",\"addons/payment_razorpay\",\"addons/payment_redsys\",\"addons/payment_stripe\",\"addons/payment_toss_payments\",\"addons/payment_worldline\",\"addons/payment_xendit\",\"addons/phone_validation\",\"addons/point_of_sale\",\"addons/populate\",\"addons/portal\",\"addons/portal_discuss\",\"addons/portal_rating\",\"addons/pos_account_tax_python\",\"addons/pos_adyen\",\"addons/pos_bancontact_pay\",\"addons/pos_cashdro\",\"addons/pos_cashmatic\",\"addons/pos_deposit\",\"addons/pos_discount\",\"addons/pos_discount_self_order\",\"addons/pos_dpopay\",\"addons/pos_edi_ubl\",\"addons/pos_event\",\"addons/pos_event_sale\",\"addons/pos_glory_cash\",\"addons/pos_hr\",\"addons/pos_hr_attendance\",\"addons/pos_hr_restaurant\",\"addons/pos_imin\",\"addons/pos_loyalty\",\"addons/pos_loyalty_deposit\",\"addons/pos_mercado_pago\",\"addons/pos_mollie\",\"addons/pos_mrp\",\"addons/pos_online_payment\",\"addons/pos_online_payment_self_order\",\"addons/pos_partner_autocomplete\",\"addons/pos_pine_labs\",\"addons/pos_qfpay\",\"addons/pos_razorpay\",\"addons/pos_repair\",\"addons/pos_restaurant\",\"addons/pos_restaurant_deposit\",\"addons/pos_restaurant_loyalty\",\"addons/pos_safaricom\",\"addons/pos_sale\",\"addons/pos_sale_delivery\",\"addons/pos_sale_loyalty\",\"addons/pos_sale_stock\",\"addons/pos_self_order\",\"addons/pos_self_order_bancontact_pay\",\"addons/pos_self_order_deposit\",\"addons/pos_self_order_event\",\"addons/pos_self_order_pine_labs\",\"addons/pos_self_order_qfpay\",\"addons/pos_self_order_razorpay\",\"addons/pos_self_order_sale\",\"addons/pos_self_order_sms\",\"addons/pos_sms\",\"addons/pos_stock\",\"addons/pos_stripe\",\"addons/pos_sumup\",\"addons/pos_viva_com\",\"addons/pos_worldline\",\"addons/printer\",\"addons/privacy_lookup\",\"addons/product\",\"addons/product_email_template\",\"addons/product_expiry\",\"addons/product_margin\",\"addons/product_matrix\",\"addons/project\",\"addons/project_account\",\"addons/project_hr\",\"addons/project_hr_expense\",\"addons/project_mail_plugin\",\"addons/project_mrp\",\"addons/project_mrp_account\",\"addons/project_mrp_sale\",\"addons/project_mrp_stock_landed_costs\",\"addons/project_purchase\",\"addons/project_purchase_stock\",\"addons/project_sale_expense\",\"addons/project_sms\",\"addons/project_stock\",\"addons/project_stock_account\",\"addons/project_stock_landed_costs\",\"addons/project_timesheet_holidays\",\"addons/project_todo\",\"addons/purchase\",\"addons/purchase_alternative\",\"addons/purchase_alternative_sale\",\"addons/purchase_alternative_stock\",\"addons/purchase_edi_ubl_bis3\",\"addons/purchase_mrp\",\"addons/purchase_product_matrix\",\"addons/purchase_repair\",\"addons/purchase_requisition\",\"addons/purchase_requisition_stock\",\"addons/purchase_stock\",\"addons/rating\",\"addons/repair\",\"addons/resource\",\"addons/resource_mail\",\"addons/rpc\",\"addons/sale\",\"addons/sale_crm\",\"addons/sale_edi_ubl\",\"addons/sale_expense\",\"addons/sale_gelato\",\"addons/sale_gelato_stock\",\"addons/sale_loyalty\",\"addons/sale_loyalty_delivery\",\"addons/sale_management\",\"addons/sale_mrp\",\"addons/sale_pdf_quote_builder\",\"addons/sale_product_matrix\",\"addons/sale_project\",\"addons/sale_project_stock\",\"addons/sale_project_stock_account\",\"addons/sale_purchase\",\"addons/sale_purchase_project\",\"addons/sale_purchase_stock\",\"addons/sale_service\",\"addons/sale_sms\",\"addons/sale_stock\",\"addons/sale_stock_product_expiry\",\"addons/sale_timesheet\",\"addons/sales_team\",\"addons/sms\",\"addons/sms_twilio\",\"addons/snailmail\",\"addons/snailmail_account\",\"addons/social_media\",\"addons/spreadsheet\",\"addons/spreadsheet_account\",\"addons/spreadsheet_dashboard\",\"addons/spreadsheet_dashboard_account\",\"addons/spreadsheet_dashboard_event_sale\",\"addons/spreadsheet_dashboard_hr_expense\",\"addons/spreadsheet_dashboard_hr_timesheet\",\"addons/spreadsheet_dashboard_im_livechat\",\"addons/spreadsheet_dashboard_pos_hr\",\"addons/spreadsheet_dashboard_pos_restaurant\",\"addons/spreadsheet_dashboard_sale\",\"addons/spreadsheet_dashboard_sale_timesheet\",\"addons/spreadsheet_dashboard_stock_account\",\"addons/spreadsheet_dashboard_website_sale\",\"addons/spreadsheet_dashboard_website_sale_slides\",\"addons/stock\",\"addons/stock_account\",\"addons/stock_delivery\",\"addons/stock_dropshipping\",\"addons/stock_fleet\",\"addons/stock_landed_costs\",\"addons/stock_maintenance\",\"addons/stock_sms\",\"addons/survey\",\"addons/survey_crm\",\"addons/test_base_automation\",\"addons/test_crm_full\",\"addons/test_discuss_full\",\"addons/test_event_full\",\"addons/test_html_field_history\",\"addons/test_import_export\",\"addons/test_mail\",\"addons/test_mail_full\",\"addons/test_mail_sms\",\"addons/test_mass_mailing\",\"addons/test_populate\",\"addons/test_resource\",\"addons/test_sale_product_configurators\",\"addons/test_sale_purchase_edi_ubl\",\"addons/test_spreadsheet\",\"addons/test_translation_mode\",\"addons/test_utm\",\"addons/test_website\",\"addons/test_website_modules\",\"addons/test_website_slides_full\",\"addons/theme_default\",\"addons/uom\",\"addons/utm\",\"addons/web\",\"addons/web_hierarchy\",\"addons/web_tour\",\"addons/web_unsplash\",\"addons/website\",\"addons/website_address_autocomplete\",\"addons/website_blog\",\"addons/website_cf_turnstile\",\"addons/website_crm\",\"addons/website_crm_iap_reveal\",\"addons/website_crm_livechat\",\"addons/website_crm_partner_assign\",\"addons/website_crm_sms\",\"addons/website_customer\",\"addons/website_event\",\"addons/website_event_booth\",\"addons/website_event_booth_exhibitor\",\"addons/website_event_booth_sale\",\"addons/website_event_booth_sale_exhibitor\",\"addons/website_event_crm\",\"addons/website_event_exhibitor\",\"addons/website_event_sale\",\"addons/website_event_track\",\"addons/website_event_track_live\",\"addons/website_event_track_live_quiz\",\"addons/website_event_track_quiz\",\"addons/website_forum\",\"addons/website_google_map\",\"addons/website_hr_recruitment\",\"addons/website_hr_recruitment_livechat\",\"addons/website_links\",\"addons/website_livechat\",\"addons/website_mail\",\"addons/website_mail_group\",\"addons/website_mass_mailing\",\"addons/website_mass_mailing_event\",\"addons/website_mass_mailing_sms\",\"addons/website_partner\",\"addons/website_partnership\",\"addons/website_payment\",\"addons/website_profile\",\"addons/website_project\",\"addons/website_sale\",\"addons/website_sale_collect\",\"addons/website_sale_gelato\",\"addons/website_sale_loyalty\",\"addons/website_sale_mass_mailing\",\"addons/website_sale_mrp\",\"addons/website_sale_project\",\"addons/website_sale_slides\",\"addons/website_sale_stock\",\"addons/website_slides\",\"addons/website_slides_forum\",\"addons/website_slides_survey\",\"addons/website_sms\",\"addons/website_timesheet\",\"odoo/addons/base\",\"odoo/addons/test_assetsbundle\",\"odoo/addons/test_base\",\"odoo/addons/test_data_module\",\"odoo/addons/test_data_module_install\",\"odoo/addons/test_http\",\"odoo/addons/test_inherit\",\"odoo/addons/test_inherit_depends\",\"odoo/addons/test_inherits_depends\",\"odoo/addons/test_l10n\",\"odoo/addons/test_lint\",\"odoo/addons/test_main_flows\",\"odoo/addons/test_tests\",\"odoo/addons/test_translation\",\"odoo/addons/test_uninstall\",\"odoo/addons/test_web\"]"
-        ENACT_ENVIRONMENT_FILES: "[]"
+        ENACT_ENVIRONMENT_DIRS: "[\"addons/account\",\"addons/account_check_printing\",\"addons/account_debit_note\",\"addons/account_edi_proxy_client\",\"addons/account_edi_ubl_cii\",\"addons/account_fleet\",\"addons/account_hr_expense\",\"addons/account_payment\",\"addons/account_payment_custom\",\"addons/account_peppol\",\"addons/account_qr_code_sepa\",\"addons/account_tax_python\",\"addons/account_update_tax_tags\",\"addons/analytic\",\"addons/api_doc\",\"addons/attachment_indexation\",\"addons/auth_ldap\",\"addons/auth_oauth\",\"addons/auth_passkey\",\"addons/auth_passkey_portal\",\"addons/auth_signup\",\"addons/auth_timeout\",\"addons/auth_totp\",\"addons/auth_totp_mail\",\"addons/auth_totp_portal\",\"addons/barcodes\",\"addons/barcodes_gs1_nomenclature\",\"addons/base_address_extended\",\"addons/base_automation\",\"addons/base_geolocalize\",\"addons/base_import_module\",\"addons/base_report_paper_muncher\",\"addons/base_report_wkhtmltox\",\"addons/base_setup\",\"addons/base_sparse_field\",\"addons/bus\",\"addons/calendar\",\"addons/calendar_sms\",\"addons/certificate\",\"addons/cloud_storage\",\"addons/cloud_storage_azure\",\"addons/cloud_storage_google\",\"addons/cloud_storage_migration\",\"addons/contacts\",\"addons/crm\",\"addons/crm_iap_enrich\",\"addons/crm_iap_mine\",\"addons/crm_livechat\",\"addons/crm_mail_plugin\",\"addons/crm_sale_project\",\"addons/crm_sms\",\"addons/data_recycle\",\"addons/delivery\",\"addons/digest\",\"addons/event\",\"addons/event_booth\",\"addons/event_booth_sale\",\"addons/event_crm\",\"addons/event_crm_sale\",\"addons/event_product\",\"addons/event_sale\",\"addons/event_sms\",\"addons/fleet\",\"addons/gamification\",\"addons/google_address_autocomplete\",\"addons/google_calendar\",\"addons/google_gmail\",\"addons/hr\",\"addons/hr_address_extended\",\"addons/hr_attendance\",\"addons/hr_calendar\",\"addons/hr_calendar_google\",\"addons/hr_event\",\"addons/hr_expense\",\"addons/hr_fleet\",\"addons/hr_gamification\",\"addons/hr_holidays\",\"addons/hr_holidays_attendance\",\"addons/hr_maintenance\",\"addons/hr_recruitment\",\"addons/hr_recruitment_survey\",\"addons/hr_slides\",\"addons/hr_survey\",\"addons/hr_timesheet\",\"addons/hr_timesheet_attendance\",\"addons/hr_work_entry\",\"addons/html_builder\",\"addons/html_editor\",\"addons/http_routing\",\"addons/iap\",\"addons/im_livechat\",\"addons/l10n_account_edi_ubl_cii_tests\",\"addons/l10n_account_withholding_tax\",\"addons/l10n_ae_ubl_pint\",\"addons/l10n_anz_ubl_pint\",\"addons/l10n_ar\",\"addons/l10n_ar_pos\",\"addons/l10n_ar_stock\",\"addons/l10n_ar_website_sale\",\"addons/l10n_ar_withholding\",\"addons/l10n_be_pos_sale\",\"addons/l10n_bg\",\"addons/l10n_bh\",\"addons/l10n_br\",\"addons/l10n_ca\",\"addons/l10n_ch\",\"addons/l10n_ch_pos\",\"addons/l10n_cl\",\"addons/l10n_cn\",\"addons/l10n_co_pos\",\"addons/l10n_cr\",\"addons/l10n_cz\",\"addons/l10n_de\",\"addons/l10n_din5008_sale\",\"addons/l10n_dk\",\"addons/l10n_ec\",\"addons/l10n_ec_sale\",\"addons/l10n_ec_website_sale\",\"addons/l10n_eg_edi_eta\",\"addons/l10n_eg_edi_pos\",\"addons/l10n_es\",\"addons/l10n_es_edi_facturae\",\"addons/l10n_es_edi_sii\",\"addons/l10n_es_edi_tbai\",\"addons/l10n_es_edi_tbai_pos\",\"addons/l10n_es_edi_verifactu\",\"addons/l10n_es_edi_verifactu_pos\",\"addons/l10n_es_pos\",\"addons/l10n_es_website_sale\",\"addons/l10n_es_website_sale_id_type\",\"addons/l10n_eu_account_vies\",\"addons/l10n_eu_oss\",\"addons/l10n_fi\",\"addons/l10n_fr\",\"addons/l10n_fr_account\",\"addons/l10n_fr_facturx_chorus_pro\",\"addons/l10n_fr_hr_holidays\",\"addons/l10n_fr_pdp\",\"addons/l10n_fr_pdp_penalty_rate\",\"addons/l10n_fr_pdp_pos\",\"addons/l10n_fr_pos_cert\",\"addons/l10n_gcc_invoice\",\"addons/l10n_gcc_pos\",\"addons/l10n_gr_edi\",\"addons/l10n_gr_edi_delivery_note\",\"addons/l10n_gr_edi_e_invoo\",\"addons/l10n_gr_edi_e_invoo_bridge\",\"addons/l10n_gt\",\"addons/l10n_hk\",\"addons/l10n_hr_edi\",\"addons/l10n_hu_edi\",\"addons/l10n_id\",\"addons/l10n_id_efaktur_coretax\",\"addons/l10n_id_pos\",\"addons/l10n_in\",\"addons/l10n_in_boe\",\"addons/l10n_in_edi\",\"addons/l10n_in_ewaybill\",\"addons/l10n_in_ewaybill_irn\",\"addons/l10n_in_ewaybill_stock\",\"addons/l10n_in_hr_holidays\",\"addons/l10n_in_pos\",\"addons/l10n_in_purchase_stock\",\"addons/l10n_in_sale\",\"addons/l10n_it_edi\",\"addons/l10n_it_edi_doi\",\"addons/l10n_it_edi_sale\",\"addons/l10n_it_stock_ddt\",\"addons/l10n_jo_edi\",\"addons/l10n_jo_edi_pos\",\"addons/l10n_jp\",\"addons/l10n_jp_purchase\",\"addons/l10n_jp_sale\",\"addons/l10n_jp_stock\",\"addons/l10n_jp_ubl_pint\",\"addons/l10n_ke_edi_tremol\",\"addons/l10n_kr\",\"addons/l10n_latam_check\",\"addons/l10n_lk\",\"addons/l10n_mk\",\"addons/l10n_mm\",\"addons/l10n_mx\",\"addons/l10n_my\",\"addons/l10n_my_edi\",\"addons/l10n_my_edi_pos\",\"addons/l10n_my_ubl_pint\",\"addons/l10n_pa\",\"addons/l10n_pe\",\"addons/l10n_pe_pos\",\"addons/l10n_ph\",\"addons/l10n_ph_invoice\",\"addons/l10n_ph_sale\",\"addons/l10n_pk\",\"addons/l10n_pk_edi\",\"addons/l10n_pk_edi_pos\",\"addons/l10n_pl\",\"addons/l10n_pl_edi\",\"addons/l10n_pl_edi_batch\",\"addons/l10n_pl_edi_jst\",\"addons/l10n_pl_edi_offline\",\"addons/l10n_pt\",\"addons/l10n_ro_edi\",\"addons/l10n_ro_edi_stock\",\"addons/l10n_rs_edi\",\"addons/l10n_sa\",\"addons/l10n_sa_edi\",\"addons/l10n_sa_edi_pos\",\"addons/l10n_sa_pos\",\"addons/l10n_sg\",\"addons/l10n_sg_ubl_pint\",\"addons/l10n_si\",\"addons/l10n_sk\",\"addons/l10n_test_pos_qr_payment\",\"addons/l10n_th\",\"addons/l10n_tr\",\"addons/l10n_tw_edi_ecpay\",\"addons/l10n_tw_edi_ecpay_pos\",\"addons/l10n_tw_edi_ecpay_sale\",\"addons/l10n_tw_edi_ecpay_website_sale\",\"addons/l10n_uy\",\"addons/l10n_vn\",\"addons/l10n_vn_edi_viettel\",\"addons/l10n_vn_edi_viettel_pos\",\"addons/l10n_vn_edi_viettel_stock\",\"addons/link_tracker\",\"addons/loyalty\",\"addons/lunch\",\"addons/mail\",\"addons/mail_group\",\"addons/mail_plugin\",\"addons/mail_tracking\",\"addons/maintenance\",\"addons/marketing_card\",\"addons/marketing_card_event\",\"addons/mass_mailing\",\"addons/mass_mailing_event_sms\",\"addons/mass_mailing_sms\",\"addons/microsoft_calendar\",\"addons/microsoft_outlook\",\"addons/mrp\",\"addons/mrp_account\",\"addons/mrp_delivery\",\"addons/mrp_landed_costs\",\"addons/mrp_product_expiry\",\"addons/mrp_repair\",\"addons/mrp_subcontracting\",\"addons/mrp_subcontracting_account\",\"addons/mrp_subcontracting_dropshipping\",\"addons/mrp_subcontracting_landed_costs\",\"addons/mrp_subcontracting_purchase\",\"addons/mysubscription\",\"addons/onboarding\",\"addons/partner_autocomplete\",\"addons/partnership\",\"addons/payment\",\"addons/payment_adyen\",\"addons/payment_aps\",\"addons/payment_asiapay\",\"addons/payment_authorize\",\"addons/payment_buckaroo\",\"addons/payment_custom\",\"addons/payment_demo\",\"addons/payment_dpo\",\"addons/payment_ecpay\",\"addons/payment_flutterwave\",\"addons/payment_iyzico\",\"addons/payment_mercado_pago\",\"addons/payment_mollie\",\"addons/payment_nuvei\",\"addons/payment_paymob\",\"addons/payment_paypal\",\"addons/payment_payu\",\"addons/payment_qfpay\",\"addons/payment_razorpay\",\"addons/payment_redsys\",\"addons/payment_stripe\",\"addons/payment_toss_payments\",\"addons/payment_worldline\",\"addons/payment_xendit\",\"addons/phone_validation\",\"addons/point_of_sale\",\"addons/portal\",\"addons/portal_discuss\",\"addons/pos_account_tax_python\",\"addons/pos_adyen\",\"addons/pos_bancontact_pay\",\"addons/pos_deposit\",\"addons/pos_discount\",\"addons/pos_dpopay\",\"addons/pos_event\",\"addons/pos_event_sale\",\"addons/pos_hr\",\"addons/pos_hr_restaurant\",\"addons/pos_loyalty\",\"addons/pos_mercado_pago\",\"addons/pos_mollie\",\"addons/pos_mrp\",\"addons/pos_online_payment\",\"addons/pos_online_payment_self_order\",\"addons/pos_qfpay\",\"addons/pos_razorpay\",\"addons/pos_repair\",\"addons/pos_restaurant\",\"addons/pos_restaurant_loyalty\",\"addons/pos_safaricom\",\"addons/pos_sale\",\"addons/pos_sale_delivery\",\"addons/pos_sale_loyalty\",\"addons/pos_sale_stock\",\"addons/pos_self_order\",\"addons/pos_self_order_bancontact_pay\",\"addons/pos_self_order_deposit\",\"addons/pos_self_order_event\",\"addons/pos_self_order_pine_labs\",\"addons/pos_self_order_qfpay\",\"addons/pos_self_order_razorpay\",\"addons/pos_self_order_sms\",\"addons/pos_sms\",\"addons/pos_stock\",\"addons/pos_stripe\",\"addons/pos_sumup\",\"addons/pos_viva_com\",\"addons/pos_worldline\",\"addons/printer\",\"addons/privacy_lookup\",\"addons/product\",\"addons/product_email_template\",\"addons/product_expiry\",\"addons/product_margin\",\"addons/project\",\"addons/project_hr_expense\",\"addons/project_mail_plugin\",\"addons/project_mrp\",\"addons/project_mrp_account\",\"addons/project_mrp_sale\",\"addons/project_purchase\",\"addons/project_purchase_stock\",\"addons/project_sale_expense\",\"addons/project_sms\",\"addons/project_stock_account\",\"addons/project_timesheet_holidays\",\"addons/project_todo\",\"addons/purchase\",\"addons/purchase_alternative\",\"addons/purchase_alternative_sale\",\"addons/purchase_alternative_stock\",\"addons/purchase_edi_ubl_bis3\",\"addons/purchase_mrp\",\"addons/purchase_product_matrix\",\"addons/purchase_repair\",\"addons/purchase_requisition\",\"addons/purchase_requisition_stock\",\"addons/purchase_stock\",\"addons/rating\",\"addons/repair\",\"addons/resource\",\"addons/rpc\",\"addons/sale\",\"addons/sale_crm\",\"addons/sale_edi_ubl\",\"addons/sale_expense\",\"addons/sale_gelato\",\"addons/sale_loyalty\",\"addons/sale_loyalty_delivery\",\"addons/sale_management\",\"addons/sale_mrp\",\"addons/sale_pdf_quote_builder\",\"addons/sale_project\",\"addons/sale_project_stock\",\"addons/sale_project_stock_account\",\"addons/sale_purchase\",\"addons/sale_purchase_project\",\"addons/sale_purchase_stock\",\"addons/sale_stock\",\"addons/sale_stock_product_expiry\",\"addons/sale_timesheet\",\"addons/sales_team\",\"addons/sms\",\"addons/sms_twilio\",\"addons/snailmail\",\"addons/snailmail_account\",\"addons/spreadsheet\",\"addons/spreadsheet_account\",\"addons/spreadsheet_dashboard\",\"addons/stock\",\"addons/stock_account\",\"addons/stock_delivery\",\"addons/stock_dropshipping\",\"addons/stock_landed_costs\",\"addons/survey\",\"addons/survey_crm\",\"addons/test_base_automation\",\"addons/test_discuss_full\",\"addons/test_event_full\",\"addons/test_html_field_history\",\"addons/test_import_export\",\"addons/test_mail\",\"addons/test_mail_full\",\"addons/test_mail_sms\",\"addons/test_mass_mailing\",\"addons/test_populate\",\"addons/test_resource\",\"addons/test_sale_product_configurators\",\"addons/test_sale_purchase_edi_ubl\",\"addons/test_spreadsheet\",\"addons/test_utm\",\"addons/test_website\",\"addons/test_website_modules\",\"addons/test_website_slides_full\",\"addons/uom\",\"addons/utm\",\"addons/web\",\"addons/web_tour\",\"addons/web_unsplash\",\"addons/website\",\"addons/website_address_autocomplete\",\"addons/website_blog\",\"addons/website_crm\",\"addons/website_crm_iap_reveal\",\"addons/website_crm_livechat\",\"addons/website_crm_partner_assign\",\"addons/website_crm_sms\",\"addons/website_customer\",\"addons/website_event\",\"addons/website_event_booth\",\"addons/website_event_booth_exhibitor\",\"addons/website_event_booth_sale\",\"addons/website_event_crm\",\"addons/website_event_exhibitor\",\"addons/website_event_sale\",\"addons/website_event_track\",\"addons/website_forum\",\"addons/website_hr_recruitment\",\"addons/website_links\",\"addons/website_livechat\",\"addons/website_mail_group\",\"addons/website_mass_mailing\",\"addons/website_mass_mailing_sms\",\"addons/website_partnership\",\"addons/website_payment\",\"addons/website_profile\",\"addons/website_project\",\"addons/website_sale\",\"addons/website_sale_collect\",\"addons/website_sale_gelato\",\"addons/website_sale_loyalty\",\"addons/website_sale_mass_mailing\",\"addons/website_sale_mrp\",\"addons/website_sale_slides\",\"addons/website_sale_stock\",\"addons/website_slides\",\"addons/website_slides_forum\",\"addons/website_slides_survey\",\"odoo/addons/base\",\"odoo/addons/test_assetsbundle\",\"odoo/addons/test_base\",\"odoo/addons/test_data_module_install\",\"odoo/addons/test_http\",\"odoo/addons/test_inherit\",\"odoo/addons/test_inherit_depends\",\"odoo/addons/test_inherits_depends\",\"odoo/addons/test_lint\",\"odoo/addons/test_main_flows\",\"odoo/addons/test_tests\",\"odoo/addons/test_translation\",\"odoo/addons/test_web\"]"
+        ENACT_ENVIRONMENT_FILES: "[\"enve/lint/enve.cue\"]"
         ENACT_JOB_SERVICES: db
-        ENACT_PREPARE_ENVIRONMENT_FILES: "[\"enve.cue\"]"
+        ENACT_PREPARE_ENVIRONMENT_FILES: "[\"enve/lint/enve.cue\"]"
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
         ENVE_CACHE_CONCURRENCY: "16"
     - name: Check enve Stores into the Host Cache
-      if: ${{ steps.runner_caches.outputs.host != '' && steps.python_l1_cache.outputs.cache-hit != 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' }}
+      if: ${{ steps.runner_caches.outputs.host != '' && steps.warm_select.outputs.python == 'true' && steps.python_l1_cache.outputs.cache-hit != 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' }}
       run: enact ci check-store
     - name: Install Python Dependencies
       id: python_install
-      if: ${{ steps.python_l1_cache.outputs.cache-hit != 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' }}
+      if: ${{ steps.warm_select.outputs.python == 'true' && steps.python_l1_cache.outputs.cache-hit != 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' }}
       run: enact ci deps install python --manager uv
       env:
-        ENACT_ENVIRONMENT_FILE: enve.cue
+        ENACT_ENVIRONMENT_FILE: enve/lint/enve.cue
         ENACT_PYTHON_INSTALL: uv sync --frozen --exact --quiet
         UV_HTTP_RETRIES: "5"
         UV_HTTP_TIMEOUT: "120"
     - name: Check Package Caches for New Entries
       id: cache_delta
-      if: ${{ !cancelled() && steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.event_name != 'pull_request' }}
+      if: ${{ !cancelled() && steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && steps.warm_select.outputs.any == 'true' && github.event_name != 'pull_request' }}
       continue-on-error: true
       run: enact ci cache-delta check
       env:
@@ -1889,7 +1981,7 @@ jobs:
         ENACT_UV_PRUNE: ${{ steps.python_l1_cache.outputs.cache-hit != 'true' }}
     - parallel:
       - name: Save Python build & venv cache
-        if: (!cancelled() && (success() || steps.python_install.outcome == 'success') && (github.event_name != 'pull_request' && hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.cache_delta.outputs.python_l1_cache == 'true')) && github.event_name != 'pull_request' && steps.python_l1_cache.outputs.cache-hit != 'true'
+        if: ${{ (!cancelled() && (success() || steps.python_install.outcome == 'success') && (github.event_name != 'pull_request' && steps.warm_select.outputs.any == 'true' && hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.cache_delta.outputs.python_l1_cache == 'true')) && github.event_name != 'pull_request' && steps.python_l1_cache.outputs.cache-hit != 'true' && steps.warm_select.outputs.python == 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:

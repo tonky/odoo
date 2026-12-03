@@ -292,6 +292,7 @@ export class ClosePosPopup extends Component {
             try {
                 await this.pos.ticketPrinter.printSaleDetailsReceipt({ download: true });
             } finally {
+                await this.pos.data.synchronizeLocalDataInIndexedDB();
                 this.pos.router.close();
             }
         } finally {

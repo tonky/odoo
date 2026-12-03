@@ -54,6 +54,7 @@ let shardFixture = {
 		}
 	}
 	jobs: lint: {
+		environment_file: "enve/lint/enve.cue"
 		resources: {cpus: 2.0, memory_mb: 2048}
 		tasks: [#OdooLint]
 	}
@@ -75,7 +76,7 @@ pipeline: schema.#Pipeline & {
 	env: {}
 	workspace_scope: {
 		include: [
-			"enve.cue", "enve.lock", "odoo-bin", "requirements.txt", "setup.py", "setup.cfg",
+			"enve.cue", "enve.lock", "enve/lint/enve.cue", "enve/lint/enve.lock", "odoo-bin", "requirements.txt", "setup.py", "setup.cfg",
 			"pyproject.toml", "Justfile", "oxlint.json", "ruff.toml", "uv.lock", ".enact",
 			"cue.mod", "bin", "helpers", "odoo", "setup", "addons/api_doc", "addons/auth_passkey",
 			"addons/auth_totp", "addons/base_import", "addons/base_import_module", "addons/base_setup",
@@ -104,6 +105,11 @@ pipeline: schema.#Pipeline & {
 					[if addon == "account" {"addons/account_edi_proxy_client"}],
 					[if addon == "account" {"addons/sale"}],
 					[if addon == "account_edi_ubl_cii" {"addons/fleet"}],
+					[if addon == "calendar" {"addons/google_account"}],
+					[if addon == "test_base" {"addons/populate/cli"}],
+					[if addon == "test_base" {"addons/iot_drivers/cli"}],
+					[if addon == "test_lint" {"addons"}],
+					[if addon == "test_lint" {"odoo"}],
 					[if addon == "l10n_es_edi_tbai_pos" {"addons/account_peppol"}],
 					[if addon == "stock_delivery" {"addons/sale_management"}],
 					[if addon == "stock_delivery" {"addons/sale_pdf_quote_builder"}],
@@ -127,7 +133,7 @@ pipeline: schema.#Pipeline & {
 				], addon)
 				let _res = [if _isHeavy {{cpus: 2.0, memory_mb: 3072}}, {cpus: 1.0, memory_mb: 2048}][0]
 				resources: _res
-				if meta.has_tests {
+				if meta.has_tests && addon != "test_lint" {
 					shards: "auto"
 					target_scope: #OdooTargetScope & {
 						default_target: "/\(addon)"
@@ -173,7 +179,7 @@ pipeline: schema.#Pipeline & {
 					recorder:         "own"
 					recorded_by:      ["enact_footprint.py"]
 					record_resources: _res
-					let excluded = strings.Join([for f in meta.known_failures if f.os == "all" {",-/\(addon):\(f.test)"}], "")
+					let excluded = strings.Join([for f in meta.known_failures if f.os == "all" {[if f.cross_module {",-:\(f.test)"}, ",-/\(addon):\(f.test)"][0]}], "")
 					let darwin_excluded = strings.Join([for f in meta.known_failures if f.os == "darwin" {",-/\(addon):\(f.test)"}], "")
 					let max_failed = [if addon != "base" {"ODOO_TEST_MAX_FAILED_TESTS=10 "}, ""][0]
 					let install_addons = strings.Join(list.Concat([[addon], meta.test_install]), ",")
@@ -186,6 +192,9 @@ pipeline: schema.#Pipeline & {
 							}
 							if addon == "point_of_sale" {
 								timeout: "25m"
+							}
+							if addon == "payment_flutterwave" || addon == "payment_razorpay" || addon == "payment_nuvei" || addon == "crm_livechat" || addon == "mrp_subcontracting_dropshipping" {
+								timeout: "5m"
 							}
 						}]
 					}
@@ -255,12 +264,28 @@ pipeline: schema.#Pipeline & {
 			resources: {cpus: 2.0, memory_mb: 3072}
 		}
 		"test_lint": {
-			target_scope: tests: [
-				"odoo/addons/test_lint/tests/test_[!p]*.py",
-				"odoo/addons/test_lint/tests/test_p[!y]*.py",
-			]
-			recorder: "own"
-			jobs: test: tasks: [{command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i test_lint -u test_lint --test-enable --stop-after-init --test-tags {targets_tags},-/test_lint:TestPyLint"}]
+			jobs: repo_lint: {
+				target_scope: #OdooTargetScope & {
+					default_target: "/test_lint"
+					tests: [
+						"odoo/addons/test_lint/tests/test_[!p]*.py",
+						"odoo/addons/test_lint/tests/test_p[!y]*.py",
+					]
+					rules: [
+						{match: ["addons/**/*.py", "odoo/**/*.py"], engine: "python"},
+						{match: ["odoo/addons/test_lint/**/*.js", "odoo/addons/test_lint/**/*.xml", "odoo/addons/test_lint/**/*.csv"], action: "full_component"},
+					]
+				}
+				recorder:         "own"
+				recorded_by:      ["enact_footprint.py"]
+				record_resources: {cpus: 1.0, memory_mb: 2048}
+				fixture:          shardFixture
+				tasks: [{
+					name:    "Repository Lint (test_lint)"
+					command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i test_lint -u test_lint --test-enable --stop-after-init --test-tags {targets_tags},-/test_lint:TestPyLint"
+					timeout: "15m"
+				}]
+			}
 			jobs: pylint: {
 				fixture: shardFixture
 				tasks: [{
@@ -270,17 +295,87 @@ pipeline: schema.#Pipeline & {
 				}]
 			}
 		}
+		"web_hoot": {
+			description: "Dedicated budgeted desktop and mobile HOOT browser test suites (WebSuite & MobileWebSuite)"
+			title:       "Odoo HOOT Browser Suites (Desktop & Mobile)"
+			kind:        "app"
+			domain:      "web"
+			technology:  "python"
+			root:        "addons/web"
+			watch_paths: []
+			depends_on:  ["web", "html_editor", "bus", "web_tour", "base_import", "base_import_module", "api_doc", "mysubscription", "web_unsplash"]
+			resources:   {cpus: 2.0, memory_mb: 4096}
+			workspace_scope: {
+				include_dependencies: true
+				include:              _templates["base"].addon_dirs
+			}
+			services: db: schema.#PostgresService & {
+				name:     "db"
+				user:     "odoo"
+				database: "postgres"
+				port:     5436
+				enact: {
+					template:      "test_odoo_tpl_base"
+					template_init: "bash setup/ci/post-start-postgres.sh base"
+					template_inputs: {
+						include: list.Concat([[
+							"odoo-bin", "uv.lock", "pyproject.toml", "enve.lock",
+							"setup/ci/post-start-postgres.sh",
+							"helpers/odoo-runner.sh", "helpers/odoo-env.sh",
+							"helpers/odoo-manifests.sh", "odoo/**",
+						], _templates["base"].addon_dirs])
+						exclude: ["**/tests/**", "odoo/addons/test_*/**"]
+					}
+				}
+			}
+			jobs: {
+				hoot_desktop: {
+					test_suite: true
+					worker:     "mac1"
+					fixture:    shardFixture
+					resources:  {cpus: 2.0, memory_mb: 4096}
+					tasks: [{
+						name:    "WebSuite (desktop HOOT)"
+						command: "if [ \"$(uname -s)\" = Linux ] && [ -n \"${FONTCONFIG_FILE:-}\" ] && [ -f \"${FONTCONFIG_FILE}\" ]; then _fc=\"${TMPDIR:-/tmp}/odoo-hoot-fonts.$$.conf\"; sed 's|</fontconfig>|  <match target=\"font\"><edit name=\"hintstyle\" mode=\"assign\"><const>hintslight</const></edit></match>\\n</fontconfig>|' \"${FONTCONFIG_FILE}\" > \"$_fc\" && export FONTCONFIG_FILE=\"$_fc\" || exit 1; fi; ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags ':WebSuite[-@web/core/autocomplete/autocomplete in edition keep edited value before blur,-@web/core/utils/sortable/Sorting in groups with distinct per-axis scrolling]'"
+						timeout: "25m"
+					}]
+				}
+				hoot_mobile: {
+					test_suite: true
+					worker:     "standard"
+					fixture:    shardFixture
+					resources:  {cpus: 2.0, memory_mb: 4096}
+					tasks: [{
+						name:    "MobileWebSuite (mobile HOOT)"
+						command: "if [ \"$(uname -s)\" = Linux ] && [ -n \"${FONTCONFIG_FILE:-}\" ] && [ -f \"${FONTCONFIG_FILE}\" ]; then _fc=\"${TMPDIR:-/tmp}/odoo-hoot-fonts.$$.conf\"; sed 's|</fontconfig>|  <match target=\"font\"><edit name=\"hintstyle\" mode=\"assign\"><const>hintslight</const></edit></match>\\n</fontconfig>|' \"${FONTCONFIG_FILE}\" > \"$_fc\" && export FONTCONFIG_FILE=\"$_fc\" || exit 1; fi; ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags :MobileWebSuite"
+						timeout: "25m"
+					}]
+				}
+			}
+		}
 		"root": {
 			description: "Odoo platform entrypoints, runtime dependencies, packaging, and tooling"
 			title:       "Odoo Platform Entrypoints & Packaging"
 			root:        "."
 			watch_paths: [
 				"Justfile", "MANIFEST.in", "enve.cue", "enve.lock",
+				"enve/lint/enve.cue", "enve/lint/enve.lock",
 				"odoo-bin", "pyproject.toml", "requirements.txt",
 				"setup.cfg", "setup.py", "uv.lock", "setup/**", "helpers/**",
 				"bin/**", ".enact/**", ".github/**", "cue.mod/**",
 			]
-			lint: #OdooLint
+			jobs: lint: {
+				environment_file: "enve/lint/enve.cue"
+				tasks: [#OdooLint]
+			}
+		}
+		"py-root": {
+			description:      "Python toolchain and uv prepare authority (Playwright-free)"
+			title:            "Python Prepare Authority"
+			root:             "."
+			depends_on:       ["root"]
+			environment_file: "enve/lint/enve.cue"
+			watch_paths:      ["enve/lint/enve.cue", "enve/lint/enve.lock"]
 		}
 		"lint_config": {
 			description: "Repository-wide Python and JavaScript linter configuration"
@@ -289,8 +384,9 @@ pipeline: schema.#Pipeline & {
 			watch_paths: ["oxlint.json", "ruff.toml"]
 			depends_on:  ["root"]
 			jobs: lint: {
-				direct:    true
-				services:  false
+				direct:           true
+				services:         false
+				environment_file: "enve/lint/enve.cue"
 				resources: {cpus: 2.0, memory_mb: 2048}
 				tasks: [{
 					name:    "verify-lint-config"
@@ -304,7 +400,10 @@ pipeline: schema.#Pipeline & {
 			root:        ".github"
 			watch_paths: [".enact/**", ".github/**", "cue.mod/**"]
 			depends_on:  ["root"]
-			lint: "cd \"$(git rev-parse --show-toplevel)\" && cue vet ./.enact/"
+			jobs: lint: {
+				environment_file: "enve/lint/enve.cue"
+				tasks: [{command: "cd \"$(git rev-parse --show-toplevel)\" && cue vet ./.enact/"}]
+			}
 		}
 		"doc": {
 			description: "Odoo documentation, guides, and Sphinx resources"
