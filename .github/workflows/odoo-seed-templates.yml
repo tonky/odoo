@@ -99,7 +99,7 @@ jobs:
           # point_of_sale, sale, stock_account, website, website_sale).
           for comp in analytic account_check_printing hr_address_extended l10n_ar_pos crm_sale_project l10n_ar_stock hr_slides l10n_ar_website_sale; do
             echo "=== Seeding template via ${comp}:test ==="
-            enact run --no-record -c "${comp}:test" || true
+            enact run --all --no-record -c "${comp}:test" || true
           done
           ls -la .enact/state/templates/
           missing=0

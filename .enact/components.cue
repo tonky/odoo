@@ -54,6 +54,7 @@ let shardFixture = {
 		}
 	}
 	jobs: lint: {
+		environment_file: "enve/lint/enve.cue"
 		resources: {cpus: 2.0, memory_mb: 2048}
 		tasks: [#OdooLint]
 	}
@@ -75,7 +76,7 @@ pipeline: schema.#Pipeline & {
 	env: {}
 	workspace_scope: {
 		include: [
-			"enve.cue", "enve.lock", "odoo-bin", "requirements.txt", "setup.py", "setup.cfg",
+			"enve.cue", "enve.lock", "enve/lint/enve.cue", "enve/lint/enve.lock", "odoo-bin", "requirements.txt", "setup.py", "setup.cfg",
 			"pyproject.toml", "Justfile", "oxlint.json", "ruff.toml", "uv.lock", ".enact",
 			"cue.mod", "bin", "helpers", "odoo", "setup", "addons/api_doc", "addons/auth_passkey",
 			"addons/auth_totp", "addons/base_import", "addons/base_import_module", "addons/base_setup",
@@ -276,11 +277,23 @@ pipeline: schema.#Pipeline & {
 			root:        "."
 			watch_paths: [
 				"Justfile", "MANIFEST.in", "enve.cue", "enve.lock",
+				"enve/lint/enve.cue", "enve/lint/enve.lock",
 				"odoo-bin", "pyproject.toml", "requirements.txt",
 				"setup.cfg", "setup.py", "uv.lock", "setup/**", "helpers/**",
 				"bin/**", ".enact/**", ".github/**", "cue.mod/**",
 			]
-			lint: #OdooLint
+			jobs: lint: {
+				environment_file: "enve/lint/enve.cue"
+				tasks: [#OdooLint]
+			}
+		}
+		"py-root": {
+			description:      "Python toolchain and uv prepare authority (Playwright-free)"
+			title:            "Python Prepare Authority"
+			root:             "."
+			depends_on:       ["root"]
+			environment_file: "enve/lint/enve.cue"
+			watch_paths:      ["enve/lint/enve.cue", "enve/lint/enve.lock"]
 		}
 		"lint_config": {
 			description: "Repository-wide Python and JavaScript linter configuration"
@@ -289,8 +302,9 @@ pipeline: schema.#Pipeline & {
 			watch_paths: ["oxlint.json", "ruff.toml"]
 			depends_on:  ["root"]
 			jobs: lint: {
-				direct:    true
-				services:  false
+				direct:           true
+				services:         false
+				environment_file: "enve/lint/enve.cue"
 				resources: {cpus: 2.0, memory_mb: 2048}
 				tasks: [{
 					name:    "verify-lint-config"
@@ -304,7 +318,10 @@ pipeline: schema.#Pipeline & {
 			root:        ".github"
 			watch_paths: [".enact/**", ".github/**", "cue.mod/**"]
 			depends_on:  ["root"]
-			lint: "cd \"$(git rev-parse --show-toplevel)\" && cue vet ./.enact/"
+			jobs: lint: {
+				environment_file: "enve/lint/enve.cue"
+				tasks: [{command: "cd \"$(git rev-parse --show-toplevel)\" && cue vet ./.enact/"}]
+			}
 		}
 		"doc": {
 			description: "Odoo documentation, guides, and Sphinx resources"

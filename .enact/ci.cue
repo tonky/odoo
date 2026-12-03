@@ -24,7 +24,7 @@ pipeline: {
 		gate: true
 		soft_placement: {fallback_seconds: 15}
 		plan_artifact: true
-		scheduler: {makespan_tolerance: 1.05, max_matrix_size: 96}
+		scheduler: {makespan_tolerance: 1.05, max_matrix_size: 200, default_startup_sec: 45}
 		history: {workflow: ".github/workflows/ci.yml"}
 		rerun: {labels: ["rerun", "showcase"], branch_prefixes: ["showcase/"]}
 		remote_cache: {
@@ -48,22 +48,22 @@ pipeline: {
 				case "$(uname -m)" in
 				  aarch64|arm64)
 				    P=linux-aarch64
-				    S_enact="ae5a0d98ffd56f0076df7938da05f997c0a9140f2500313578cb0e93f54bec01"
-				    S_enve="7613bb238763d12cfd0e9c82c91f3c4faa549cae0394307009c08defd7277aaa"
+				    S_enact="1e654e3a20d0a6d0a25c7ae5b2121a4ea1ef2c2286e54fa343f5117ba1ec7790"
+				    S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
 				    S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
-				    S_scope="e00b40ee7cba02e026699ae0ae912ad543fe4fc146536cc5e72f805a79585943"
+				    S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
 				    ;;
 				  *)
 				    P=linux-x86_64
-				    S_enact="ab8f75bccdc8da40143e947e94c242df557809fa319d031e3405ab6f56c5607d"
-				    S_enve="8adb0629da75b1ff236b0e1147c52e3281577f7351f426d809f54a5546b8ae85"
-				    S_loader="9da81eb221395af07af22ad2098c1c89dc3cfb1b1ee6a44884355a8410f902e4"
-				    S_scope="a0c6cfcb0f44247e1e5bc164afd5cd47dc3387afffe57d7ce384fcd48241fc6f"
+				    S_enact="b337dac5f80e674e112c1ae2f3987668a857f15c9aa0c87fc62e2aa53e79da3d"
+				    S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
+				    S_loader="c5597efa8ea623eeba7269c6fbfa806c5610193ccb25675fdf493af6dc17b1da"
+				    S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
 				    ;;
 				esac
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				tag="enact-bin-4d324ccdd09f5cc3"
+				tag="enact-bin-76b65a827eca84c3"
 				base="https://github.com/tonky/odoo/releases/download/$tag"
 				cache_dir="/cache/shared/enact-bin/$tag/$P"
 				verify_dest() {

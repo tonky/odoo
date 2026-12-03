@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
-      ENACT_BIN_TAG: enact-bin-4d324ccdd09f5cc3
-      ENACT_BIN_SHA256: ab8f75bccdc8da40143e947e94c242df557809fa319d031e3405ab6f56c5607d
-      ENACT_WORKFLOW_SHA256: sha256:23e997cc3c81da99dd11f1d24fa6d6180897a8ddbed493f73f8d7a791c68bc19
+      ENACT_BIN_TAG: enact-bin-76b65a827eca84c3
+      ENACT_BIN_SHA256: b337dac5f80e674e112c1ae2f3987668a857f15c9aa0c87fc62e2aa53e79da3d
+      ENACT_WORKFLOW_SHA256: sha256:fdaadcfa0a7f5bddebab312702cfc4ecf733198a6f5558e3e9af63bf7f3d595b
     steps:
       - name: Fetch and verify enact binary
         timeout-minutes: 5
@@ -40,7 +40,7 @@ jobs:
           fi
           mkdir -p bin/linux-x86_64
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ENACT_BIN_TAG}"
-          curl -fsSL "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact
+          curl -fsSL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 120 "$base/enact-linux-x86_64" -o bin/linux-x86_64/enact
           printf '%s  bin/linux-x86_64/enact\n' "${ENACT_BIN_SHA256}" | sha256sum -c -
           chmod +x bin/linux-x86_64/enact
 
@@ -77,7 +77,7 @@ jobs:
               --jq '[.[] | select(.merged_at != null)] | first | .head.sha // empty')
           fi
           if [ -z "$pr_head_sha" ]; then
-            echo "enact-promote: no merged PR head SHA for ${GITHUB_SHA}; deferring bootstrap disposition check to promote-pr --allow-bootstrap-no-pr"
+            echo "enact-promote: no merged PR head SHA for ${GITHUB_SHA}; deferring bootstrap disposition check to promote-pr --settle-bootstrap-no-pr"
             exit 0
           fi
 
@@ -168,5 +168,5 @@ jobs:
             --repo "${{ github.repository }}" \
             --workflow-path .github/workflows/ci.yml \
             --workflow-sha256 "${ENACT_WORKFLOW_SHA256}" \
-            --allow-bootstrap-no-pr \
+            --settle-bootstrap-no-pr \
             --gate-attestation "${RUNNER_TEMP}/enact-gate-attestation.json"
