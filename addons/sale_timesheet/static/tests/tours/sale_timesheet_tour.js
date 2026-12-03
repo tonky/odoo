@@ -249,9 +249,9 @@ registry.category("web_tour.tours").add('sale_timesheet_tour', {
 }, {
     trigger: 'div[name="sale_line_id"] input',
     content: 'Select the first sale order of the list',
-    run: "edit Prepaid",
+    run: "edit S",
 }, {
-    trigger: 'ul.ui-autocomplete > li:first-child > a:not(:has(i.oi))',
+    trigger: 'ul.ui-autocomplete > li:first-child > a:not(:has(i.oi)):contains("Prepaid")',
     content: 'Select the first item on the autocomplete dropdown',
     run: "click",
 }, {

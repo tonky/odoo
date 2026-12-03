@@ -336,7 +336,7 @@ pipeline: schema.#Pipeline & {
 					resources:  {cpus: 2.0, memory_mb: 4096}
 					tasks: [{
 						name:    "WebSuite (desktop HOOT)"
-						command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags ':WebSuite[-@web/core/autocomplete/autocomplete in edition keep edited value before blur,-@web/core/utils/sortable/Sorting in groups with distinct per-axis scrolling]'"
+						command: "if [ \"$(uname -s)\" = Linux ] && [ -n \"${FONTCONFIG_FILE:-}\" ] && [ -f \"${FONTCONFIG_FILE}\" ]; then _fc=\"${TMPDIR:-/tmp}/odoo-hoot-fonts.$$.conf\"; sed 's|</fontconfig>|  <match target=\"font\"><edit name=\"hintstyle\" mode=\"assign\"><const>hintslight</const></edit></match>\\n</fontconfig>|' \"${FONTCONFIG_FILE}\" > \"$_fc\" && export FONTCONFIG_FILE=\"$_fc\" || exit 1; fi; ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags ':WebSuite[-@web/core/autocomplete/autocomplete in edition keep edited value before blur,-@web/core/utils/sortable/Sorting in groups with distinct per-axis scrolling]'"
 						timeout: "25m"
 					}]
 				}
@@ -347,7 +347,7 @@ pipeline: schema.#Pipeline & {
 					resources:  {cpus: 2.0, memory_mb: 4096}
 					tasks: [{
 						name:    "MobileWebSuite (mobile HOOT)"
-						command: "ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags :MobileWebSuite"
+						command: "if [ \"$(uname -s)\" = Linux ] && [ -n \"${FONTCONFIG_FILE:-}\" ] && [ -f \"${FONTCONFIG_FILE}\" ]; then _fc=\"${TMPDIR:-/tmp}/odoo-hoot-fonts.$$.conf\"; sed 's|</fontconfig>|  <match target=\"font\"><edit name=\"hintstyle\" mode=\"assign\"><const>hintslight</const></edit></match>\\n</fontconfig>|' \"${FONTCONFIG_FILE}\" > \"$_fc\" && export FONTCONFIG_FILE=\"$_fc\" || exit 1; fi; ODOO_TEST_MAX_FAILED_TESTS=10 bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i web -u web --test-enable --stop-after-init --test-tags :MobileWebSuite"
 						timeout: "25m"
 					}]
 				}

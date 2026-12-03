@@ -31,25 +31,6 @@ if [ -z "${ODOO_BROWSER_BIN:-}" ] && [ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ]; the
     done
     unset _bin
 fi
-# Match Ubuntu Noble's default fontconfig hinting (10-hinting-slight.conf): enve's minimal
-# Playwright fonts.conf leaves hintstyle unset (defaulting to full hinting, which widens
-# Liberation Sans glyphs by ~2% and breaks 18 desktop + 6 mobile HOOT column-width tests).
-if [ "$(uname -s)" = Linux ] && [ -n "${FONTCONFIG_FILE:-}" ] && [ -f "${FONTCONFIG_FILE}" ]; then
-    if ! grep -q "hintslight" "${FONTCONFIG_FILE}" 2>/dev/null; then
-        _odoo_fc="${ODOO_DATA_DIR}/fonts-hintslight.conf"
-        if mkdir -p "${ODOO_DATA_DIR}" \
-            && sed 's|</fontconfig>|  <match target="font"><edit name="hintstyle" mode="assign"><const>hintslight</const></edit></match>\n</fontconfig>|' \
-                "${FONTCONFIG_FILE}" > "${_odoo_fc}.tmp.$$" \
-            && mv -f "${_odoo_fc}.tmp.$$" "${_odoo_fc}"; then
-            export FONTCONFIG_FILE="${_odoo_fc}"
-        else
-            rm -f "${_odoo_fc}.tmp.$$"
-            unset _odoo_fc
-            return 1
-        fi
-        unset _odoo_fc
-    fi
-fi
 # Browser HttpCase tours (Luxon/Intl.NumberFormat) reject ICU's en-US@posix tag when
 # LANG/LC_ALL is unset, C, POSIX, or C.UTF-8 on Linux Chromium. Pin a valid BCP-47 UTF-8 locale.
 export LANG=en_US.UTF-8
