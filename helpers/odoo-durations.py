@@ -103,6 +103,33 @@ def patch_suite() -> None:
     suite.TestSuite.run = run_suite
 
 
+def patch_post_install_signaling() -> None:
+    """Sync registry signaling before non-HTTP post_install suites so BaseCase.setUpClass
+    never hits the forbidden Registry.new test guard (matches server.py for has_http_case)."""
+    import threading
+    from odoo import api
+    from odoo.modules.registry import Registry
+    from odoo.tests import loader
+
+    if getattr(loader.run_suite, "_enact_signaling_synced", False):
+        return
+
+    orig_run_suite = loader.run_suite
+
+    def run_suite(suite, *args, **kwargs):
+        if suite.countTestCases() and hasattr(suite, "has_http_case") and not suite.has_http_case():
+            dbname = getattr(threading.current_thread(), "dbname", None)
+            registry = Registry.registries.get(dbname) if dbname else None
+            if registry is not None and registry.ready:
+                with registry.cursor() as cr:
+                    env = api.Environment(cr, api.SUPERUSER_ID, {})
+                    env.registry._assertion_report = registry._assertion_report
+        return orig_run_suite(suite, *args, **kwargs)
+
+    run_suite._enact_signaling_synced = True
+    loader.run_suite = run_suite
+
+
 def write(out_dir: str) -> None:
     switch(None)
     by_addon: dict[str, dict[str, dict[str, float]]] = {}
@@ -141,11 +168,13 @@ def write(out_dir: str) -> None:
 
 def main() -> None:
     out_dir, odoo_bin, *args = sys.argv[1:]
-    atexit.register(write, os.path.abspath(out_dir))
     # odoo-bin's directory, as running it puts first; the repository's too: the next
     # recorder (odoo-footprint.py) may stand in for odoo-bin, and odoo must import here.
     sys.path[:0] = [os.path.dirname(os.path.abspath(odoo_bin)), root.rstrip(os.sep)]
-    patch_suite()
+    if out_dir != "none":
+        atexit.register(write, os.path.abspath(out_dir))
+        patch_suite()
+    patch_post_install_signaling()
     sys.argv = [odoo_bin, *args]
     runpy.run_path(odoo_bin, run_name="__main__")
 

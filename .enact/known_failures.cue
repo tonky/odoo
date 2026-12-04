@@ -148,9 +148,12 @@ _addons: {
 	sale_stock: known_failures: [
 		{test: "TestAngloSaxonValuation.test_fifo_uom_computation", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] 24.0 != 12.0; reproduced across all 4 install-set and demo controls on base 35759cd2 (board 468)"},
 	]
-	sale_timesheet: known_failures: [
-		{test: "TestPortalSaleTimesheet.test_sale_timesheet_linked_to_draft_sol_portal", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] Community test sets Enterprise-only field account.analytic.line.validated; reproduced on base 35759cd2 (board 467)"},
-	]
+	sale_timesheet: {
+		known_failures: [
+			{test: "TestPortalSaleTimesheet.test_sale_timesheet_linked_to_draft_sol_portal", reason: "[upstream-code, base=35759cd2, expiry=next-upstream-pin] Community test sets Enterprise-only field account.analytic.line.validated; reproduced on base 35759cd2 (board 467)"},
+		]
+		known_not_run: [{tests: ["addons/sale_timesheet/tests/test_sale_timesheet_portal.py"], reason: "its only test is a known upstream failure (known_failures.cue, base=35759cd2, expiry=next-upstream-pin), tagged out"}]
+	}
 	auth_timeout: known_failures: [
 		{test: "TestAuthTimeoutHttp.test_auth_timeout_tour", reason: "[provisional-upstream-race, base=ad6d1d92, expiry=next-upstream-pin] inactivity tour failed 2/2 on mac1 under Chrome 151 with two distinct signatures: A1 timed out at step 2 waiting 10s for the identity form, while A2 passed identity/password confirmation and failed at step 7 because RPC remained blocked; attribution provisional pending complete-source and recording controls (board 084-sol/115-sol)"},
 	]
