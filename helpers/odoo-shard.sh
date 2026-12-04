@@ -7,6 +7,9 @@ if [[ "${1:-}" == acquire || "${1:-}" == release ]]; then
     exec bash "${here}/odoo-fixture.sh" "$@"
 fi
 source "${here}/odoo-env.sh"
+if [[ -z "${ODOO_DURATIONS:-}" && -z "${RUNNER_TEMP:-}" && -z "${ENACT_FOOTPRINT_DIR:-}" ]]; then
+    export ODOO_DURATIONS="none"
+fi
 if [[ -z "${ODOO_SHARD_HTTP_PORT:-}" ]]; then
     export ENACT_FIXTURE_OWNER_PID="${ENACT_FIXTURE_OWNER_PID:-$$}"
     fixture_env="$(bash "${here}/odoo-fixture.sh" acquire --shell)"
