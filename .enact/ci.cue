@@ -49,22 +49,22 @@ pipeline: {
 				case "$(uname -m)" in
 				  aarch64|arm64)
 				    P=linux-aarch64
-				    S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+				    S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
 				    S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-				    S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+				    S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
 				    S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
 				    ;;
 				  *)
 				    P=linux-x86_64
-				    S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+				    S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
 				    S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-				    S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+				    S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
 				    S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
 				    ;;
 				esac
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				tag="enact-bin-f58e3f0fba0206b4"
+				tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
 				base="https://github.com/tonky/odoo/releases/download/$tag"
 				cache_dir="/cache/shared/enact-bin/$tag/$P"
 				verify_dest() {

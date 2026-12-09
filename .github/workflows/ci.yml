@@ -528,22 +528,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -617,6 +617,18 @@ jobs:
     - name: Ensure enve & enact CLI on PATH
       id: setup-runner
       run: enact ci setup-runner
+    - name: Verify Pipeline Contracts (enact check --contracts)
+      run: |-
+        ENACT_BIN=""
+        if command -v enact >/dev/null 2>&1; then
+          ENACT_BIN="enact"
+        elif [ -x "bin/enact" ]; then
+          ENACT_BIN="bin/enact"
+        fi
+        if [ -n "$ENACT_BIN" ]; then
+          echo "🔬 Running enact check --contracts..."
+          $ENACT_BIN check --contracts --pipeline .enact --workflow ci
+        fi
     - name: Restore Pinned Control Inputs
       id: control_restore
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.control_pin_required == 'true' }}
@@ -809,7 +821,7 @@ jobs:
             exit 1
           fi
         else
-          enact ci history restore --pipeline "$ENACT_HISTORY_PIPELINE" --repo "$GITHUB_REPOSITORY" --workflow "$ENACT_HISTORY_WORKFLOW" --head "$ENACT_HISTORY_HEAD" --output "$RUNNER_TEMP/enact-history-input/snapshot.json" --max-runs 8 --max-age-days 14 --max-bytes 16777216
+          enact ci history restore --pipeline "$ENACT_HISTORY_PIPELINE" --repo "$GITHUB_REPOSITORY" --workflow "$ENACT_HISTORY_WORKFLOW" --head "$ENACT_HISTORY_HEAD" --default-branch "$ENACT_HISTORY_DEFAULT_BRANCH" --output "$RUNNER_TEMP/enact-history-input/snapshot.json" --max-runs 8 --max-age-days 14 --max-bytes 16777216
         fi
         export ENACT_HISTORY_DIR="$RUNNER_TEMP/enact-history"
         printf 'ENACT_HISTORY_DIR=%s\n' "$ENACT_HISTORY_DIR" >> "$GITHUB_ENV"
@@ -817,6 +829,7 @@ jobs:
         printf 'artifact=enact-history-input-v1-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       env:
         ENACT_CONTROL_PIN_REQUIRED: ${{ inputs.control_pin_required }}
+        ENACT_HISTORY_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         ENACT_HISTORY_HEAD: ${{ inputs.control_checkout_sha || github.event.pull_request.head.sha || github.sha }}
         ENACT_HISTORY_PIPELINE: .enact
         ENACT_HISTORY_WORKFLOW: .github/workflows/ci.yml
@@ -1001,13 +1014,13 @@ jobs:
         path: ${{ runner.temp }}/enact-plan/enact-plan.json
         retention-days: "30"
     - name: Cache reach Handoff on the Receiving Host
-      if: env.ENACT_HOST_CACHE != '' && steps.diff.outputs.reach_map_ready == 'true'
+      if: env.ENACT_HOST_CACHE != '' && steps.diff.outputs.reach_map_ready == 'true' && (steps.diff.outputs.matrix != '' && steps.diff.outputs.matrix != '{"include":[]}' || steps.diff.outputs.stage_work == '' || fromJson(steps.diff.outputs.stage_work)['repo_lint'].has_work == true)
       continue-on-error: true
       run: enact ci handoff reach --publish --artifact "$ENACT_HANDOFF_ARTIFACT" --directory "$RUNNER_TEMP/enact-reach"
       env:
         ENACT_HANDOFF_ARTIFACT: enact-reach-map
     - name: Hand the Reach Map to the Jobs
-      if: ${{ steps.diff.outputs.reach_map_ready == 'true' }}
+      if: ${{ steps.diff.outputs.reach_map_ready == 'true' && (steps.diff.outputs.matrix != '' && steps.diff.outputs.matrix != '{"include":[]}' || steps.diff.outputs.stage_work == '' || fromJson(steps.diff.outputs.stage_work)['repo_lint'].has_work == true) }}
       continue-on-error: true
       uses: actions/upload-artifact@v7
       with:
@@ -1018,7 +1031,7 @@ jobs:
         retention-days: "1"
     - name: Upload PR Recording Reach Map
       id: upload-recording-reach
-      if: ${{ steps.pr-reach-seed.outcome == 'success' && steps.pr-reach-seed.outputs.ready == 'true' }}
+      if: ${{ steps.pr-reach-seed.outcome == 'success' && steps.pr-reach-seed.outputs.ready == 'true' && (steps.diff.outputs.matrix != '' && steps.diff.outputs.matrix != '{"include":[]}' || steps.diff.outputs.stage_work == '' || fromJson(steps.diff.outputs.stage_work)['repo_lint'].has_work == true) }}
       continue-on-error: true
       uses: actions/upload-artifact@v7
       with:
@@ -1055,22 +1068,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -1145,7 +1158,7 @@ jobs:
       run: |
         set -eu
         if [ -z "${ENACT_GATE_STAGES+set}" ]; then
-          ENACT_GATE_STAGES='[{"idx":0,"job_key":"preflight","kind":"non_matrix"},{"idx":1,"job_key":"repo_lint","kind":"non_matrix"},{"idx":2,"job_key":"test","kind":"matrix","detect_output":"matrix"}]'
+          ENACT_GATE_STAGES='[{"idx":0,"job_key":"preflight","kind":"non_matrix","stage_work_key":"preflight"},{"idx":1,"job_key":"repo_lint","kind":"non_matrix","stage_work_key":"repo_lint"},{"idx":2,"job_key":"test","kind":"matrix","detect_output":"matrix"}]'
         fi
         stage_eval_json=$(enact ci gate-verify --eval-stages --stages-spec-json "$ENACT_GATE_STAGES") || exit 1
         fail=$(printf '%s' "$stage_eval_json" | jq -r '.fail')
@@ -1473,7 +1486,7 @@ jobs:
         fi
         echo "enact-gate: all required stages passed"
       env:
-        ENACT_GATE_BINARY_DIGESTS_JSON: "{\"aarch64-linux\":\"sha256:08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b\",\"x86_64-linux\":\"sha256:eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739\"}"
+        ENACT_GATE_BINARY_DIGESTS_JSON: "{\"aarch64-linux\":\"sha256:eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62\",\"x86_64-linux\":\"sha256:1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182\"}"
         ENACT_GATE_DETECT_RESULT: ${{ needs.detect.result }}
         ENACT_GATE_EMPTY_PLAN: ${{ needs.detect.outputs.empty_plan }}
         ENACT_GATE_EXPECTED: ${{ needs.detect.outputs.gate_expected }}
@@ -1516,12 +1529,8 @@ jobs:
       contents: read
     needs:
     - detect
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.seed_caches == 'true') }}
-    runs-on:
-    - self-hosted
-    - Linux
-    - tonky-ci
-    - tonky-ci-c6m5g
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.seed_caches == 'true') && (needs.detect.outputs.stage_work == '' || fromJson(needs.detect.outputs.stage_work)['preflight'].has_work != false) }}
+    runs-on: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].runs_on || fromJson('["self-hosted","Linux","tonky-ci","tonky-ci-c6m5g"]') }}
     timeout-minutes: 90
     steps:
     - name: Probe Runner Caches
@@ -3241,22 +3250,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -3348,7 +3357,7 @@ jobs:
       run: |-
         export ENACT_HISTORY_DIR="$RUNNER_TEMP/enact-history"
         printf 'ENACT_HISTORY_DIR=%s\n' "$ENACT_HISTORY_DIR" >> "$GITHUB_ENV"
-        enact ci history import --input "$RUNNER_TEMP/enact-history-input/snapshot.json" --manifest "$RUNNER_TEMP/enact-history-input/snapshot.manifest.json" --output "$ENACT_HISTORY_DIR"
+        enact ci history import --input "$RUNNER_TEMP/enact-history-input/snapshot.json" --manifest "$RUNNER_TEMP/enact-history-input/snapshot.manifest.json" --output "$ENACT_HISTORY_DIR" --stage preflight
     - name: Cache history Handoff on the Receiving Host
       if: env.ENACT_HOST_CACHE != '' && steps.history-host.outputs.ready != 'true'
       continue-on-error: true
@@ -3363,10 +3372,15 @@ jobs:
             echo "stage_has_work=${ENACT_DETECT_STAGE_HAS_WORK:-false}"
             echo "stage_needs_node=${ENACT_DETECT_STAGE_NEEDS_NODE:-false}"
             echo "stage_needs_python=${ENACT_DETECT_STAGE_NEEDS_PYTHON:-false}"
+            echo "stage_filter_args=${ENACT_DETECT_STAGE_FILTER_ARGS:-}"
           } >> "$GITHUB_OUTPUT"
+          if [ -n "${ENACT_DETECT_STAGE_CAP_SRC:-}" ]; then
+            echo "Stage sizing for [preflight]: cap_src=${ENACT_DETECT_STAGE_CAP_SRC} cpus=${ENACT_DETECT_STAGE_CPUS:-unknown} memory_mb=${ENACT_DETECT_STAGE_MEMORY_MB:-unknown}"
+          fi
           echo "Reused detect stage plan for [preflight]"
           exit 0
         fi
+        echo "Stage sizing for [preflight]: cap_src=static_fallback (detect stage_work unavailable)"
         RESOLVED=$(enact ci resolve-base) || exit
         eval "$RESOLVED"
         PLAN_ARGS=()
@@ -3384,7 +3398,11 @@ jobs:
         ENACT_CACHE_OUTCOMES_FILE: ${{ runner.temp }}/enact-cache-outcomes.jsonl
         ENACT_CONTROL_PIN_REQUIRED: ${{ inputs.control_pin_required }}
         ENACT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'master' }}
+        ENACT_DETECT_STAGE_CAP_SRC: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].cap_src || '' }}
+        ENACT_DETECT_STAGE_CPUS: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].cpus || '' }}
+        ENACT_DETECT_STAGE_FILTER_ARGS: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].filter_args || '' }}
         ENACT_DETECT_STAGE_HAS_WORK: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].has_work || '' }}
+        ENACT_DETECT_STAGE_MEMORY_MB: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].memory_mb || '' }}
         ENACT_DETECT_STAGE_NEEDS_NODE: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].needs_node || '' }}
         ENACT_DETECT_STAGE_NEEDS_PYTHON: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].needs_python || '' }}
         ENACT_DETECT_STAGE_WORK: ${{ needs.detect.outputs.stage_work != '' && toJson(fromJson(needs.detect.outputs.stage_work)['preflight']) || '' }}
@@ -3401,22 +3419,21 @@ jobs:
         ENACT_PIN_REACH_MAP_SHA256: ${{ inputs.pin_reach_map_sha256 }}
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
         ENACT_REACH_PULLED: "1"
-        ENACT_RUNNER_ALLOCATION: "{\"cpus\":6.0,\"memory_mb\":5120,\"runtime_reserve_mb\":2048}"
+        ENACT_RUNNER_ALLOCATION: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].runner_allocation && toJson(fromJson(needs.detect.outputs.stage_work)['preflight'].runner_allocation) || '{"cpus":6.0,"memory_mb":5120,"runtime_reserve_mb":2048}' }}
         ENACT_SAME_REPO_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         GITHUB_HEAD_REF: ${{ github.head_ref }}
         GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-    - parallel:
-      - name: Restore Python build & venv cache
-        id: python_l1_cache
-        if: ${{ (hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.stage_plan.outputs.stage_needs_python == 'true') && steps.stage_plan.outputs.stage_has_work == 'true' }}
-        continue-on-error: true
-        uses: actions/cache/restore@v6
-        with:
-          key: ${{ runner.os }}-${{ runner.arch }}-python-v2-${{ hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') }}
-          path: |-
-            /tmp/.cache/uv
-            /tmp/.cache/pip
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
+    - name: Restore Python build & venv cache
+      id: python_l1_cache
+      if: ${{ (hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.stage_plan.outputs.stage_needs_python == 'true') && steps.stage_plan.outputs.stage_has_work == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        key: ${{ runner.os }}-${{ runner.arch }}-python-v2-${{ hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') }}
+        path: |-
+          /tmp/.cache/uv
+          /tmp/.cache/pip
+        restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
     - name: Record Restored Package Caches
       if: ${{ (steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'enact'))) && steps.stage_plan.outputs.stage_has_work == 'true' }}
       continue-on-error: true
@@ -3452,18 +3469,6 @@ jobs:
         ENACT_PYTHON_INSTALL: uv sync --frozen --exact --quiet
         UV_HTTP_RETRIES: "5"
         UV_HTTP_TIMEOUT: "120"
-    - name: Verify Pipeline Contracts (enact check --contracts)
-      run: |-
-        ENACT_BIN=""
-        if command -v enact >/dev/null 2>&1; then
-          ENACT_BIN="enact"
-        elif [ -x "bin/enact" ]; then
-          ENACT_BIN="bin/enact"
-        fi
-        if [ -n "$ENACT_BIN" ]; then
-          echo "🔬 Running enact check --contracts..."
-          $ENACT_BIN check --contracts --pipeline .enact --workflow ci
-        fi
     - name: Execute Stage [Preflight]
       if: ${{ steps.stage_plan.outputs.stage_has_work == 'true' }}
       run: |-
@@ -3493,7 +3498,7 @@ jobs:
         ENACT_PIN_REACH_MAP_SHA256: ${{ inputs.pin_reach_map_sha256 }}
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
         ENACT_REACH_PULLED: "1"
-        ENACT_RUNNER_ALLOCATION: "{\"cpus\":6.0,\"memory_mb\":5120,\"runtime_reserve_mb\":2048}"
+        ENACT_RUNNER_ALLOCATION: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['preflight'].runner_allocation && toJson(fromJson(needs.detect.outputs.stage_work)['preflight'].runner_allocation) || '{"cpus":6.0,"memory_mb":5120,"runtime_reserve_mb":2048}' }}
         ENACT_SAME_REPO_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         GITHUB_HEAD_REF: ${{ github.head_ref }}
         GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -3577,12 +3582,8 @@ jobs:
     needs:
     - detect
     - preflight
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.seed_caches == 'true') }}
-    runs-on:
-    - self-hosted
-    - Linux
-    - tonky-ci
-    - tonky-ci-c1m4g
+    if: ${{ !cancelled() && !failure() && needs.detect.result == 'success' && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') && !(github.event_name == 'workflow_dispatch' && inputs.seed_caches == 'true') && (needs.detect.outputs.stage_work == '' || fromJson(needs.detect.outputs.stage_work)['repo_lint'].has_work != false) }}
+    runs-on: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].runs_on || fromJson('["self-hosted","Linux","tonky-ci","tonky-ci-c1m4g"]') }}
     timeout-minutes: 90
     steps:
     - name: Probe Runner Caches
@@ -3996,22 +3997,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -4103,7 +4104,7 @@ jobs:
       run: |-
         export ENACT_HISTORY_DIR="$RUNNER_TEMP/enact-history"
         printf 'ENACT_HISTORY_DIR=%s\n' "$ENACT_HISTORY_DIR" >> "$GITHUB_ENV"
-        enact ci history import --input "$RUNNER_TEMP/enact-history-input/snapshot.json" --manifest "$RUNNER_TEMP/enact-history-input/snapshot.manifest.json" --output "$ENACT_HISTORY_DIR"
+        enact ci history import --input "$RUNNER_TEMP/enact-history-input/snapshot.json" --manifest "$RUNNER_TEMP/enact-history-input/snapshot.manifest.json" --output "$ENACT_HISTORY_DIR" --stage repo_lint
     - name: Cache history Handoff on the Receiving Host
       if: env.ENACT_HOST_CACHE != '' && steps.history-host.outputs.ready != 'true'
       continue-on-error: true
@@ -4250,10 +4251,15 @@ jobs:
             echo "stage_has_work=${ENACT_DETECT_STAGE_HAS_WORK:-false}"
             echo "stage_needs_node=${ENACT_DETECT_STAGE_NEEDS_NODE:-false}"
             echo "stage_needs_python=${ENACT_DETECT_STAGE_NEEDS_PYTHON:-false}"
+            echo "stage_filter_args=${ENACT_DETECT_STAGE_FILTER_ARGS:-}"
           } >> "$GITHUB_OUTPUT"
+          if [ -n "${ENACT_DETECT_STAGE_CAP_SRC:-}" ]; then
+            echo "Stage sizing for [repo_lint]: cap_src=${ENACT_DETECT_STAGE_CAP_SRC} cpus=${ENACT_DETECT_STAGE_CPUS:-unknown} memory_mb=${ENACT_DETECT_STAGE_MEMORY_MB:-unknown}"
+          fi
           echo "Reused detect stage plan for [repo_lint]"
           exit 0
         fi
+        echo "Stage sizing for [repo_lint]: cap_src=static_fallback (detect stage_work unavailable)"
         RESOLVED=$(enact ci resolve-base) || exit
         eval "$RESOLVED"
         PLAN_ARGS=()
@@ -4271,7 +4277,11 @@ jobs:
         ENACT_CACHE_OUTCOMES_FILE: ${{ runner.temp }}/enact-cache-outcomes.jsonl
         ENACT_CONTROL_PIN_REQUIRED: ${{ inputs.control_pin_required }}
         ENACT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'master' }}
+        ENACT_DETECT_STAGE_CAP_SRC: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].cap_src || '' }}
+        ENACT_DETECT_STAGE_CPUS: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].cpus || '' }}
+        ENACT_DETECT_STAGE_FILTER_ARGS: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].filter_args || '' }}
         ENACT_DETECT_STAGE_HAS_WORK: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].has_work || '' }}
+        ENACT_DETECT_STAGE_MEMORY_MB: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].memory_mb || '' }}
         ENACT_DETECT_STAGE_NEEDS_NODE: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].needs_node || '' }}
         ENACT_DETECT_STAGE_NEEDS_PYTHON: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].needs_python || '' }}
         ENACT_DETECT_STAGE_WORK: ${{ needs.detect.outputs.stage_work != '' && toJson(fromJson(needs.detect.outputs.stage_work)['repo_lint']) || '' }}
@@ -4289,7 +4299,7 @@ jobs:
         ENACT_PIN_REACH_AGE_SHA256: ${{ inputs.pin_reach_age_sha256 }}
         ENACT_PIN_REACH_MAP_SHA256: ${{ inputs.pin_reach_map_sha256 }}
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
-        ENACT_RUNNER_ALLOCATION: "{\"cpus\":1.0,\"memory_mb\":4096,\"runtime_reserve_mb\":2048}"
+        ENACT_RUNNER_ALLOCATION: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].runner_allocation && toJson(fromJson(needs.detect.outputs.stage_work)['repo_lint'].runner_allocation) || '{"cpus":1.0,"memory_mb":4096,"runtime_reserve_mb":2048}' }}
         ENACT_SAME_REPO_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         GITHUB_HEAD_REF: ${{ github.head_ref }}
         GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -4381,7 +4391,7 @@ jobs:
         ENACT_PIN_REACH_AGE_SHA256: ${{ inputs.pin_reach_age_sha256 }}
         ENACT_PIN_REACH_MAP_SHA256: ${{ inputs.pin_reach_map_sha256 }}
         ENACT_R2_BUCKET: ${{ secrets.R2_BUCKET || env.R2_BUCKET }}
-        ENACT_RUNNER_ALLOCATION: "{\"cpus\":1.0,\"memory_mb\":4096,\"runtime_reserve_mb\":2048}"
+        ENACT_RUNNER_ALLOCATION: ${{ needs.detect.outputs.stage_work != '' && fromJson(needs.detect.outputs.stage_work)['repo_lint'].runner_allocation && toJson(fromJson(needs.detect.outputs.stage_work)['repo_lint'].runner_allocation) || '{"cpus":1.0,"memory_mb":4096,"runtime_reserve_mb":2048}' }}
         ENACT_SAME_REPO_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         GITHUB_HEAD_REF: ${{ github.head_ref }}
         GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -4442,14 +4452,13 @@ jobs:
         path: |-
           /tmp/.cache/uv
           /tmp/.cache/pip
-    - parallel:
-      - name: Save Cache [Postgres template dumps]
-        if: ${{ ((env.ENACT_SAVE_EVENT == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'enact')) && steps.cache_templates.outputs.cache-hit != 'true') && steps.stage_plan.outputs.stage_has_work == 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          key: ${{ steps.cache_templates.outputs.cache-primary-key }}
-          path: .enact/state/templates
+    - name: Save Cache [Postgres template dumps]
+      if: ${{ ((env.ENACT_SAVE_EVENT == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'enact')) && steps.cache_templates.outputs.cache-hit != 'true') && steps.stage_plan.outputs.stage_has_work == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.cache_templates.outputs.cache-primary-key }}
+        path: .enact/state/templates
     - name: Upload Telemetry [telemetry-stage-repo_lint]
       if: always()
       continue-on-error: true
@@ -4830,22 +4839,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -5550,22 +5559,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -6059,14 +6068,13 @@ jobs:
         path: |-
           /tmp/.cache/uv
           /tmp/.cache/pip
-    - parallel:
-      - name: Save Cache [Postgres template dumps]
-        if: (env.ENACT_SAVE_EVENT == 'true' && contains(format(',{0},', steps.plan.outputs.caches), ',templates,') && (steps.plan.outputs.shard_index == '' || steps.plan.outputs.shard_index == '1') && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'enact')) && steps.cache_templates.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          key: ${{ steps.cache_templates.outputs.cache-primary-key }}
-          path: .enact/state/templates
+    - name: Save Cache [Postgres template dumps]
+      if: (env.ENACT_SAVE_EVENT == 'true' && contains(format(',{0},', steps.plan.outputs.caches), ',templates,') && (steps.plan.outputs.shard_index == '' || steps.plan.outputs.shard_index == '1') && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch || !startsWith(steps.cache_templates.outputs.cache-matched-key, format('templates-2-{0}-', runner.os)) || steps.cache_delta.outputs.cache_templates == 'true')) && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'enact')) && steps.cache_templates.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.cache_templates.outputs.cache-primary-key }}
+        path: .enact/state/templates
   warm-hosted-caches:
     name: Warm Hosted L1 Caches
     permissions:
@@ -7796,22 +7804,22 @@ jobs:
         case "$(uname -m)" in
           aarch64|arm64)
             P=linux-aarch64
-            S_enact="08cdfe33ccfee7d868249103d849b986cf1fdbb993e185c6ef22db47d3b0746b"
+            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
             S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="44c8ad37bbf888e130d43bc135ab731ce3f283ab13aa90f53d46a93f3fff66e3"
+            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
             S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
             ;;
           *)
             P=linux-x86_64
-            S_enact="eae82383dd2c3d290c03b5e65c53f3a78fe4e460e6f437411848552ac3d06739"
+            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
             S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="6a54e1dd5bfeeb7893ca5bc5189e72a8401e72ad1130002a6f2719b2eee30ca2"
+            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
             S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
             ;;
         esac
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-f58e3f0fba0206b4"
+        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
         base="https://github.com/tonky/odoo/releases/download/$tag"
         cache_dir="/cache/shared/enact-bin/$tag/$P"
         verify_dest() {
@@ -7885,18 +7893,17 @@ jobs:
     - name: Ensure enve & enact CLI on PATH
       id: setup-runner
       run: enact ci setup-runner
-    - parallel:
-      - name: Restore Python build & venv cache
-        id: python_l1_cache
-        if: hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == ''
-        continue-on-error: true
-        uses: actions/cache/restore@v6
-        with:
-          key: ${{ runner.os }}-${{ runner.arch }}-python-v2-${{ hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') }}
-          path: |-
-            /tmp/.cache/uv
-            /tmp/.cache/pip
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
+    - name: Restore Python build & venv cache
+      id: python_l1_cache
+      if: hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == ''
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        key: ${{ runner.os }}-${{ runner.arch }}-python-v2-${{ hashFiles('uv.lock', 'pyproject.toml', 'requirements.txt', 'poetry.lock', 'enve.lock') }}
+        path: |-
+          /tmp/.cache/uv
+          /tmp/.cache/pip
+        restore-keys: ${{ runner.os }}-${{ runner.arch }}-python-v2-
     - name: Record Restored Package Caches
       if: steps.runner_caches.outputs.host == '' && steps.python_l1_cache.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
       continue-on-error: true
@@ -7943,13 +7950,12 @@ jobs:
           python_l1_cache /tmp/.cache/pip
         ENACT_CACHE_HITS: python_l1_cache=${{ steps.python_l1_cache.outputs.cache-hit }}
         ENACT_UV_PRUNE: ${{ steps.python_l1_cache.outputs.cache-hit != 'true' }}
-    - parallel:
-      - name: Save Python build & venv cache
-        if: (!cancelled() && (success() || steps.python_install.outcome == 'success') && ((github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch) && hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.cache_delta.outputs.python_l1_cache == 'true')) && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch) && steps.python_l1_cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          key: ${{ steps.python_l1_cache.outputs.cache-primary-key }}
-          path: |-
-            /tmp/.cache/uv
-            /tmp/.cache/pip
+    - name: Save Python build & venv cache
+      if: (!cancelled() && (success() || steps.python_install.outcome == 'success') && ((github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch) && hashFiles('pyproject.toml', 'requirements.txt') != '' && steps.runner_caches.outputs.host == '' && steps.cache_delta.outputs.python_l1_cache == 'true')) && (github.event_name == 'schedule' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch) && steps.python_l1_cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.python_l1_cache.outputs.cache-primary-key }}
+        path: |-
+          /tmp/.cache/uv
+          /tmp/.cache/pip
