@@ -359,10 +359,9 @@ pipeline: schema.#Pipeline & {
 			root:        "."
 			watch_paths: [
 				"Justfile", "MANIFEST.in", "enve.cue", "enve.lock",
-				"enve/lint/enve.cue", "enve/lint/enve.lock",
 				"odoo-bin", "pyproject.toml", "requirements.txt",
 				"setup.cfg", "setup.py", "uv.lock", "setup/**", "helpers/**",
-				"bin/**", ".enact/**", ".github/**", "cue.mod/**",
+				"bin/**", ".github/**", "cue.mod/**",
 			]
 			jobs: lint: {
 				environment_file: "enve/lint/enve.cue"
