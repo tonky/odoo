@@ -19,6 +19,14 @@ let _baseIncidental = [
 let _l10nAddons = [for k, _ in _addons if strings.HasPrefix(k, "l10n_") {k}]
 let _l10nGlobs = [for k in _l10nAddons {"addons/\(k)/**"}]
 
+let _templateBaseInputs = [
+	"odoo-bin", "uv.lock", "pyproject.toml", "enve.lock",
+	"setup/ci/post-start-postgres.sh",
+	"helpers/odoo-runner.sh", "helpers/odoo-env.sh",
+	"helpers/odoo-manifests.sh", "odoo/**",
+]
+let _templateExclude = ["**/tests/**", "odoo/addons/test_*/**"]
+
 #OdooTargetScope: schema.#TargetScope & {
 	fallback:         "all"
 	incidental_reads: [...string] | *_baseIncidental
@@ -95,12 +103,61 @@ pipeline: schema.#Pipeline & {
 		hooks: post: ["helpers/odoo-scope.sh sparse -c {component_root}"]
 	}
 	components: {
+		for seed, tpl in _templates {
+			("tpl_\(seed)"): {
+				name:        "tpl_\(seed)"
+				title:       "Odoo Postgres Template (\(seed))"
+				description: "Derived Postgres template dump for the \(seed) addon closure"
+				kind:        "service"
+				domain:      "kernel"
+				technology:  "python"
+				root:        "."
+				watch_paths: ["setup/ci/post-start-postgres.sh"]
+				depends_on:  ["root"]
+				resources:   {cpus: 2.0, memory_mb: 3072}
+				workspace_scope: {
+					include_dependencies: false
+					include:              tpl.addon_dirs
+				}
+				services: db: schema.#PostgresService & {
+					name:     "db"
+					user:     "odoo"
+					database: "postgres"
+					port:     5436
+					enact: {
+						template:      "test_odoo_tpl_\(seed)"
+						template_init: "bash setup/ci/post-start-postgres.sh \(seed)"
+						template_inputs: {
+							include: list.Concat([_templateBaseInputs, tpl.addon_dirs])
+							exclude: _templateExclude
+						}
+					}
+				}
+				jobs: template: {
+					name:      "Template (\(seed))"
+					builds:    true
+					services:  true
+					resources: {cpus: 2.0, memory_mb: 3072}
+					outputs: {
+						arch_independent: true
+						paths:            [".enact/state/templates/test_odoo_tpl_\(seed)"]
+						key:              list.Concat([_templateBaseInputs, tpl.addon_dirs])
+						exclude:          _templateExclude
+					}
+					tasks: [{
+						name:    "Build \(seed) Postgres template dump"
+						command: "set -- .enact/state/templates/test_odoo_tpl_\(seed)/test_odoo_tpl_\(seed)-pg*-*.dump && [ -f \"$1\" ] && [ -d \"${1%.dump}.files\" ]"
+						timeout: "15m"
+					}]
+				}
+			}
+		}
 		for addon, meta in _addons {
 			("\(addon)"): #OdooAddonBase & {
 				name:        "\(addon)"
 				title:       string | *"Odoo Addon \(addon)"
 				root:        meta.dir
-				depends_on:  [...string] | *meta.depends
+				depends_on:  [...string] | *list.Concat([meta.depends, ["tpl_\(meta.template)"]])
 				watch_paths: [...string] | *["\(meta.dir)/**"]
 				workspace_scope: include: list.Concat([
 					_templates[meta.template].addon_dirs,
@@ -121,13 +178,8 @@ pipeline: schema.#Pipeline & {
 					template:      "test_odoo_tpl_\(meta.template)"
 					template_init: "bash setup/ci/post-start-postgres.sh \(meta.template)"
 					template_inputs: {
-						include: list.Concat([[
-							"odoo-bin", "uv.lock", "pyproject.toml", "enve.lock",
-							"setup/ci/post-start-postgres.sh",
-							"helpers/odoo-runner.sh", "helpers/odoo-env.sh",
-							"helpers/odoo-manifests.sh", "odoo/**",
-						], _templates[meta.template].addon_dirs])
-						exclude: ["**/tests/**", "odoo/addons/test_*/**"]
+						include: list.Concat([_templateBaseInputs, _templates[meta.template].addon_dirs])
+						exclude: _templateExclude
 					}
 				}
 				let _isHeavy = strings.HasPrefix(addon, "pos_") || list.Contains([
@@ -187,6 +239,7 @@ pipeline: schema.#Pipeline & {
 					let max_failed = [if addon != "base" {"ODOO_TEST_MAX_FAILED_TESTS=10 "}, ""][0]
 					let install_addons = strings.Join(list.Concat([[addon], meta.test_install]), ",")
 					jobs: test: {
+						needs:   ["tpl_\(meta.template):template"]
 						fixture: shardFixture
 						tasks: [{
 							command: string | *"\(max_failed)bash $(git rev-parse --show-toplevel)/helpers/odoo-shard.sh -i \(install_addons) -u \(addon) --test-enable --stop-after-init --test-tags {targets_tags}\(excluded)"
@@ -216,7 +269,7 @@ pipeline: schema.#Pipeline & {
 			scoping: domain_roots: ["odoo/addons/base", "odoo"]
 			tags:        ["core", "base", "backend"]
 			watch_paths: ["odoo/addons/base/**", "odoo/**"]
-			depends_on:  ["root"]
+			depends_on:  ["root", "tpl_base"]
 		}
 		"web": {
 			description: "Odoo web client, owl components, and UI assets"
@@ -306,7 +359,7 @@ pipeline: schema.#Pipeline & {
 			technology:  "python"
 			root:        "addons/web"
 			watch_paths: []
-			depends_on:  ["web", "html_editor", "bus", "web_tour", "base_import", "base_import_module", "api_doc", "mysubscription", "web_unsplash"]
+			depends_on:  ["web", "html_editor", "bus", "web_tour", "base_import", "base_import_module", "api_doc", "mysubscription", "web_unsplash", "tpl_base"]
 			resources:   {cpus: 2.0, memory_mb: 4096}
 			workspace_scope: {
 				include_dependencies: true
@@ -321,18 +374,14 @@ pipeline: schema.#Pipeline & {
 					template:      "test_odoo_tpl_base"
 					template_init: "bash setup/ci/post-start-postgres.sh base"
 					template_inputs: {
-						include: list.Concat([[
-							"odoo-bin", "uv.lock", "pyproject.toml", "enve.lock",
-							"setup/ci/post-start-postgres.sh",
-							"helpers/odoo-runner.sh", "helpers/odoo-env.sh",
-							"helpers/odoo-manifests.sh", "odoo/**",
-						], _templates["base"].addon_dirs])
-						exclude: ["**/tests/**", "odoo/addons/test_*/**"]
+						include: list.Concat([_templateBaseInputs, _templates["base"].addon_dirs])
+						exclude: _templateExclude
 					}
 				}
 			}
 			jobs: {
 				hoot_desktop: {
+					needs:      ["tpl_base:template"]
 					test_suite: true
 					worker:     "mac1"
 					fixture:    shardFixture
@@ -344,6 +393,7 @@ pipeline: schema.#Pipeline & {
 					}]
 				}
 				hoot_mobile: {
+					needs:      ["tpl_base:template"]
 					test_suite: true
 					worker:     "standard"
 					fixture:    shardFixture
