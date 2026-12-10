@@ -208,3 +208,5 @@ class TestSubcontractingLandedCosts(TestMrpSubcontractingCommon):
             {'account_id': stock_valu_acc_id,   'product_id': self.finished.id,    'debit': 10.0,  'credit': 0.0},
             {'account_id': expense_acc_id,      'product_id': self.finished.id,    'debit': 0.0,   'credit': 10.0},
         ])
+
+# Gate 122 + 7c3d768 re-proof canary
