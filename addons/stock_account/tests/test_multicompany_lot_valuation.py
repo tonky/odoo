@@ -72,3 +72,5 @@ class TestMultiCompanyLotValuation(TransactionCase):
             lot_b.with_company(self.company_b).avg_cost, 100.0,
             "avg_cost should be 100 EUR in Company B context"
         )
+
+# Gate 137+138 live proof: deferred cohorts + sealed history handoff
