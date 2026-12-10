@@ -114,7 +114,7 @@ pipeline: schema.#Pipeline & {
 				root:        "."
 				watch_paths: ["setup/ci/post-start-postgres.sh"]
 				depends_on:  ["root"]
-				resources:   {cpus: 2.0, memory_mb: 3072}
+				resources:   {cpus: 2.0, memory_mb: 2048}
 				workspace_scope: {
 					include_dependencies: false
 					include:              tpl.addon_dirs
@@ -137,7 +137,7 @@ pipeline: schema.#Pipeline & {
 					name:      "Template (\(seed))"
 					builds:    true
 					services:  true
-					resources: {cpus: 2.0, memory_mb: 3072}
+					resources: {cpus: 2.0, memory_mb: 2048}
 					outputs: {
 						arch_independent: true
 						paths:            [".enact/state/templates/test_odoo_tpl_\(seed)"]
