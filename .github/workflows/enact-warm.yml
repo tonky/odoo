@@ -21,6 +21,7 @@ env:
   ENVE_SUBSTITUTERS: https://odoo-cache.tonky.dev,https://cache.nixos.org
   ENVE_TRUSTED_PUBLIC_KEYS: enve-r2-1:ckHPTeWVef6mba+1AwWHjKYCsUWKPfP9IXPm5YXNoHg=
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  PYTHONDONTWRITEBYTECODE: "1"
   UV_CACHE_DIR: /tmp/.cache/uv
   XDG_CACHE_HOME: /tmp/.cache
 jobs:
@@ -172,8 +173,18 @@ jobs:
         export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
         export GIT_CONFIG_KEY_1=safe.directory
         export GIT_CONFIG_VALUE_1="$mirror"
+        is_sha1_hex() {
+            [ "${#1}" -eq 40 ] || return 1
+            case "$1" in
+                *[!0-9a-fA-F]*) return 1 ;;
+            esac
+        }
         header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ENACT_GIT_TOKEN" | base64 | tr -d '\n')"
         base_ref="${GITHUB_BASE_REF:-${ENACT_BASE_REF:-}}"
+        pr_base_sha="${ENACT_PR_BASE_SHA:-}"
+        if [ -z "$pr_base_sha" ] && is_sha1_hex "$base_ref"; then
+            pr_base_sha="$base_ref"
+        fi
         depth="${ENACT_HOST_FETCH_DEPTH:-50}"
         fetch_args=(--no-tags)
         if [ "$depth" != "0" ]; then
@@ -183,7 +194,7 @@ jobs:
         case "${GITHUB_REF:-}" in
             refs/heads/*|refs/pull/*|refs/tags/*) refs+=("+$GITHUB_REF:$GITHUB_REF") ;;
         esac
-        if [ -n "$base_ref" ] && [ "refs/heads/$base_ref" != "${GITHUB_REF:-}" ]; then
+        if [ -n "$base_ref" ] && ! is_sha1_hex "$base_ref" && [ "refs/heads/$base_ref" != "${GITHUB_REF:-}" ]; then
             refs+=("+refs/heads/$base_ref:refs/heads/$base_ref")
         fi
         (
@@ -199,7 +210,7 @@ jobs:
                 *) ref_current="$target_sha" ;;
             esac
             base_missing=0
-            if [ -n "$base_ref" ] && ! git -C "$mirror" rev-parse --verify -q "refs/heads/$base_ref^{commit}" >/dev/null 2>&1; then
+            if [ -n "$base_ref" ] && ! is_sha1_hex "$base_ref" && ! git -C "$mirror" rev-parse --verify -q "refs/heads/$base_ref^{commit}" >/dev/null 2>&1; then
                 base_missing=1
             fi
             if [ -z "$(find "$mirror/HEAD" -mmin -1 2>/dev/null || true)" ] || [ "$ref_current" != "$target_sha" ] || [ "$base_missing" = 1 ] || ! git -C "$mirror" cat-file -e "$target_sha^{commit}" 2>/dev/null; then
@@ -212,6 +223,9 @@ jobs:
                 if ! git -C "$mirror" cat-file -e "$target_sha^{commit}" 2>/dev/null; then
                     git -C "$mirror" -c "http.extraheader=$header" fetch -q "${fetch_args[@]}" "$url" "$target_sha"
                 fi
+            fi
+            if is_sha1_hex "$pr_base_sha" && ! git -C "$mirror" cat-file -e "$pr_base_sha^{commit}" 2>/dev/null; then
+                git -C "$mirror" -c "http.extraheader=$header" fetch -q --no-tags --depth=1 "$url" "$pr_base_sha" 2>/dev/null || true
             fi
             touch "$mirror" "$mirror/HEAD" 2>/dev/null || true
         ) 9>"$mirror.lock"
@@ -228,7 +242,7 @@ jobs:
         case "${GITHUB_REF:-}" in
             refs/heads/*) mirror_branches+=("${GITHUB_REF#refs/heads/}") ;;
         esac
-        if [ -n "$base_ref" ] && [ "refs/heads/$base_ref" != "${GITHUB_REF:-}" ]; then
+        if [ -n "$base_ref" ] && ! is_sha1_hex "$base_ref" && [ "refs/heads/$base_ref" != "${GITHUB_REF:-}" ]; then
             mirror_branches+=("$base_ref")
         fi
         if [ "${#mirror_branches[@]}" -gt 0 ]; then
@@ -302,6 +316,7 @@ jobs:
         echo "Checked out $checked_commit (tree $checked_tree) through the host mirror"
       env:
         ENACT_GIT_TOKEN: ${{ github.token }}
+        ENACT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         ENACT_SPARSE_CONE: |-
           .enact
           cue.mod
@@ -1031,7 +1046,18 @@ jobs:
         export GIT_CONFIG_COUNT=1
         export GIT_CONFIG_KEY_0=safe.directory
         export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+        is_sha1_hex() {
+            [ "${#1}" -eq 40 ] || return 1
+            case "$1" in
+                *[!0-9a-fA-F]*) return 1 ;;
+            esac
+        }
         header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ENACT_GIT_TOKEN" | base64 | tr -d '\n')"
+        base_ref="${GITHUB_BASE_REF:-${ENACT_BASE_REF:-}}"
+        pr_base_sha="${ENACT_PR_BASE_SHA:-}"
+        if [ -z "$pr_base_sha" ] && is_sha1_hex "$base_ref"; then
+            pr_base_sha="$base_ref"
+        fi
         cd "$GITHUB_WORKSPACE"
         # shellcheck disable=SC2015
         find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -1081,11 +1107,19 @@ jobs:
         if [ "$narrow_cone" = 1 ]; then
             fetch_args+=(--filter=blob:none)
         fi
-        if [ -n "${ENACT_CONTROL_CHECKOUT_SHA:-}" ]; then
-            git fetch -q "${fetch_args[@]}" origin "$target_sha"
-        else
-            git fetch -q "${fetch_args[@]}" origin "$target_sha" 2>/dev/null \
-                || git fetch -q "${fetch_args[@]}" origin "$GITHUB_REF"
+        fetched=0
+        if is_sha1_hex "$pr_base_sha" && [ "$pr_base_sha" != "$target_sha" ]; then
+            if git fetch -q "${fetch_args[@]}" origin "$target_sha" "$pr_base_sha" 2>/dev/null; then
+                fetched=1
+            fi
+        fi
+        if [ "$fetched" -ne 1 ]; then
+            if [ -n "${ENACT_CONTROL_CHECKOUT_SHA:-}" ]; then
+                git fetch -q "${fetch_args[@]}" origin "$target_sha"
+            else
+                git fetch -q "${fetch_args[@]}" origin "$target_sha" 2>/dev/null \
+                    || git fetch -q "${fetch_args[@]}" origin "$GITHUB_REF"
+            fi
         fi
         if [ "${#cone[@]}" -gt 0 ]; then
             normalized=()
@@ -1128,6 +1162,7 @@ jobs:
       env:
         ENACT_FETCH_DEPTH: "1"
         ENACT_GIT_TOKEN: ${{ github.token }}
+        ENACT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         ENACT_SPARSE_CONE: |-
           .enact
           cue.mod
@@ -1829,72 +1864,32 @@ jobs:
       run: |
         set -euo pipefail
         case "$(uname -m)" in
-          aarch64|arm64)
-            P=linux-aarch64
-            S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
-            S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-            S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
-            S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
-            ;;
-          *)
-            P=linux-x86_64
-            S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
-            S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-            S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
-            S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
-            ;;
+          aarch64|arm64) P=linux-aarch64; S_enact="8b16d208e36139b5ad01b5b96de4dec985e150eec4cee366a29404ebf5bc170f"; S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"; S_loader="8aeae22092d9af5d1bc9879be96923f82c031fd8c1c0fbf3c787247174ea0e88"; S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95" ;;
+          *) P=linux-x86_64; S_enact="faf24ad282198e58776596d08550ed9978a38783ec875cc2a8c0041c65ae991a"; S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"; S_loader="b5ba649093047e8e788cc027ce988413b56d5e4e417e6763c3934d3b149831dd"; S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7" ;;
         esac
+        tag="enact-bin-3aa084ec0769673f-cb-9c566929b171"
+        base="https://github.com/tonky/odoo/releases/download/$tag"
         dest="${ENACT_BINARIES_DIR:-bin}/$P"
         mkdir -p "$dest"
-        tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
-        base="https://github.com/tonky/odoo/releases/download/$tag"
-        cache_dir="/cache/shared/enact-bin/$tag/$P"
-        verify_dest() {
-          printf '%s  %s
-        ' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
-        }
+        bins=(enact enve enact-ebpf-loader odoo-scope)
+        verify_bins() { printf '%s  %s\n' "$S_enact" "$1/enact" "$S_enve" "$1/enve" "$S_loader" "$1/enact-ebpf-loader" "$S_scope" "$1/odoo-scope" | sha256sum -c --quiet -; }
+        dl() { for b in "${bins[@]}"; do curl -fsSL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 120 "$base/$b-$P" -o "$1/$b$2"; done; }
         if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
-          mkdir -p "$cache_dir"
-          (
-            flock -x 9
-            for bin in enact enve enact-ebpf-loader odoo-scope; do
-              if [ ! -x "$cache_dir/$bin" ]; then
-                curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
-                chmod +x "$cache_dir/$bin.tmp.$$"
-                mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
-              fi
-            done
-          ) 9>"$cache_dir/.fetch.lock"
-          cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
-          if ! verify_dest; then
-            echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
-            curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-            curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-            curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-            curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-            _enact_fetch_rc=0
-            wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-            wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-            wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-            wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-            [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-            chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
-            verify_dest
-          fi
+          cdir="/cache/shared/enact-bin/$tag/$P"
+          mkdir -p "$cdir"
+          ( flock -x 9
+            if [ ! -f "$cdir/.complete" ] || ! verify_bins "$cdir"; then
+              rm -f "$cdir/.complete"
+              dl "$cdir" ".tmp.$$"
+              for b in "${bins[@]}"; do chmod +x "$cdir/$b.tmp.$$" && mv -f "$cdir/$b.tmp.$$" "$cdir/$b"; done
+              verify_bins "$cdir" && touch "$cdir/.complete"
+            fi
+          ) 9>"$cdir/.fetch.lock"
+          cp -f "$cdir/enact" "$cdir/enve" "$cdir/enact-ebpf-loader" "$cdir/odoo-scope" "$dest/"
         else
-          curl -fsSL "$base/enact-$P" -o "$dest/enact" & _enact_fetch_p1=$!
-          curl -fsSL "$base/enve-$P" -o "$dest/enve" & _enact_fetch_p2=$!
-          curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader" & _enact_fetch_p3=$!
-          curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope" & _enact_fetch_p4=$!
-          _enact_fetch_rc=0
-          wait "$_enact_fetch_p1" || _enact_fetch_rc=$?
-          wait "$_enact_fetch_p2" || _enact_fetch_rc=$?
-          wait "$_enact_fetch_p3" || _enact_fetch_rc=$?
-          wait "$_enact_fetch_p4" || _enact_fetch_rc=$?
-          [ "$_enact_fetch_rc" -eq 0 ] || exit "$_enact_fetch_rc"
-          chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
-          verify_dest
+          dl "$dest" "" && chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
         fi
+        verify_bins "$dest"
       env:
         ENACT_BINARIES_DIR: ${{ runner.temp }}/enact-bin
     - name: Install committed enact & enve builds
@@ -1965,7 +1960,7 @@ jobs:
       run: enact ci deps install python --manager uv
       env:
         ENACT_ENVIRONMENT_FILE: enve/lint/enve.cue
-        ENACT_PYTHON_INSTALL: uv sync --frozen --exact --quiet
+        ENACT_PYTHON_INSTALL: uv sync --frozen --exact --quiet && bash helpers/odoo-manifests.sh
         UV_HTTP_RETRIES: "5"
         UV_HTTP_TIMEOUT: "120"
     - name: Check Package Caches for New Entries

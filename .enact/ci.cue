@@ -18,7 +18,7 @@ pipeline: {
 	}
 	toolchain: python: {
 		package_manager: "uv"
-		install:         "uv sync --frozen --exact --quiet"
+		install:         "uv sync --frozen --exact --quiet && bash helpers/odoo-manifests.sh"
 		outputs:         [".venv/pyvenv.cfg"]
 	}
 	ci: {
@@ -47,59 +47,32 @@ pipeline: {
 			fetch: """
 				set -euo pipefail
 				case "$(uname -m)" in
-				  aarch64|arm64)
-				    P=linux-aarch64
-				    S_enact="eef512d4c26b9f2bc279ffaffcfd9cf517c5a48b23aca8189e4a4bbf40ab5e62"
-				    S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"
-				    S_loader="d54c8f5845433f0ad80588242eb700ba7e638f0e155f68a129620b0657343b5a"
-				    S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95"
-				    ;;
-				  *)
-				    P=linux-x86_64
-				    S_enact="1b8e132f8a3b5a61dd0329699aad8cf1d345024e03fcb205819367b654ac9182"
-				    S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"
-				    S_loader="a1aa06a6fbfde097f52bcedf3fc22dfe34469dad7dc2f38fc9e679e2999e167f"
-				    S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7"
-				    ;;
+				  aarch64|arm64) P=linux-aarch64; S_enact="8b16d208e36139b5ad01b5b96de4dec985e150eec4cee366a29404ebf5bc170f"; S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"; S_loader="8aeae22092d9af5d1bc9879be96923f82c031fd8c1c0fbf3c787247174ea0e88"; S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95" ;;
+				  *) P=linux-x86_64; S_enact="faf24ad282198e58776596d08550ed9978a38783ec875cc2a8c0041c65ae991a"; S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"; S_loader="b5ba649093047e8e788cc027ce988413b56d5e4e417e6763c3934d3b149831dd"; S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7" ;;
 				esac
+				tag="enact-bin-3aa084ec0769673f-cb-9c566929b171"
+				base="https://github.com/tonky/odoo/releases/download/$tag"
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
-				tag="enact-bin-627a3734ed59c8fc-cb-0a1d2b16076d"
-				base="https://github.com/tonky/odoo/releases/download/$tag"
-				cache_dir="/cache/shared/enact-bin/$tag/$P"
-				verify_dest() {
-				  printf '%s  %s\n' "$S_enact" "$dest/enact" "$S_enve" "$dest/enve" "$S_loader" "$dest/enact-ebpf-loader" "$S_scope" "$dest/odoo-scope" | sha256sum -c - >/dev/null
-				}
+				bins=(enact enve enact-ebpf-loader odoo-scope)
+				verify_bins() { printf '%s  %s\\n' "$S_enact" "$1/enact" "$S_enve" "$1/enve" "$S_loader" "$1/enact-ebpf-loader" "$S_scope" "$1/odoo-scope" | sha256sum -c --quiet -; }
+				dl() { for b in "${bins[@]}"; do curl -fsSL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 120 "$base/$b-$P" -o "$1/$b$2"; done; }
 				if [ -d /cache/shared ] && [ -w /cache/shared ] && command -v flock >/dev/null 2>&1; then
-				  mkdir -p "$cache_dir"
-				  (
-				    flock -x 9
-				    for bin in enact enve enact-ebpf-loader odoo-scope; do
-				      if [ ! -x "$cache_dir/$bin" ]; then
-				        curl -fsSL "$base/$bin-$P" -o "$cache_dir/$bin.tmp.$$"
-				        chmod +x "$cache_dir/$bin.tmp.$$"
-				        mv -f "$cache_dir/$bin.tmp.$$" "$cache_dir/$bin"
-				      fi
-				    done
-				  ) 9>"$cache_dir/.fetch.lock"
-				  cp -f "$cache_dir/enact" "$cache_dir/enve" "$cache_dir/enact-ebpf-loader" "$cache_dir/odoo-scope" "$dest/"
-				  if ! verify_dest; then
-				    echo "enact-bin host cache digest mismatch; re-fetching directly from release..." >&2
-				    curl -fsSL "$base/enact-$P" -o "$dest/enact"
-				    curl -fsSL "$base/enve-$P" -o "$dest/enve"
-				    curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"
-				    curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope"
-				    chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
-				    verify_dest
-				  fi
+				  cdir="/cache/shared/enact-bin/$tag/$P"
+				  mkdir -p "$cdir"
+				  ( flock -x 9
+				    if [ ! -f "$cdir/.complete" ] || ! verify_bins "$cdir"; then
+				      rm -f "$cdir/.complete"
+				      dl "$cdir" ".tmp.$$"
+				      for b in "${bins[@]}"; do chmod +x "$cdir/$b.tmp.$$" && mv -f "$cdir/$b.tmp.$$" "$cdir/$b"; done
+				      verify_bins "$cdir" && touch "$cdir/.complete"
+				    fi
+				  ) 9>"$cdir/.fetch.lock"
+				  cp -f "$cdir/enact" "$cdir/enve" "$cdir/enact-ebpf-loader" "$cdir/odoo-scope" "$dest/"
 				else
-				  curl -fsSL "$base/enact-$P" -o "$dest/enact"
-				  curl -fsSL "$base/enve-$P" -o "$dest/enve"
-				  curl -fsSL "$base/enact-ebpf-loader-$P" -o "$dest/enact-ebpf-loader"
-				  curl -fsSL "$base/odoo-scope-$P" -o "$dest/odoo-scope"
-				  chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
-				  verify_dest
+				  dl "$dest" "" && chmod +x "$dest/enact" "$dest/enve" "$dest/enact-ebpf-loader" "$dest/odoo-scope"
 				fi
+				verify_bins "$dest"
 				"""
 		}
 		allow_broad: branch_prefixes: ["mirror-broad/"]
@@ -137,7 +110,7 @@ pipeline: {
 						cpu_step:           1
 						memory_step_mb:     1024
 						runtime_reserve_mb: 2048
-						min: {cpus: 1, memory_mb: 4096}
+						min: {cpus: 1, memory_mb: 3072}
 						max: {cpus: 4, memory_mb: 8192}
 						control: {cpus: 2, memory_mb: 6144}
 					}
@@ -159,7 +132,7 @@ pipeline: {
 						cpu_step:           1
 						memory_step_mb:     1024
 						runtime_reserve_mb: 2048
-						min: {cpus: 1, memory_mb: 4096}
+						min: {cpus: 1, memory_mb: 3072}
 						max: {cpus: 4, memory_mb: 8192}
 						control: {cpus: 2, memory_mb: 6144}
 					}
@@ -174,7 +147,7 @@ pipeline: {
 						cpu_step:           1
 						memory_step_mb:     1024
 						runtime_reserve_mb: 2048
-						min: {cpus: 1, memory_mb: 4096}
+						min: {cpus: 1, memory_mb: 3072}
 						max: {cpus: 6, memory_mb: 8192}
 						control: {cpus: 2, memory_mb: 6144}
 					}

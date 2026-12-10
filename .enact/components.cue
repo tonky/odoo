@@ -13,6 +13,7 @@ let _baseIncidental = [
 	"**/README.rst",
 	"**/static/description/**",
 	"**/static/img/**",
+	"enve/lint/**",
 ]
 
 let _l10nAddons = [for k, _ in _addons if strings.HasPrefix(k, "l10n_") {k}]
@@ -55,7 +56,7 @@ let shardFixture = {
 	}
 	jobs: lint: {
 		environment_file: "enve/lint/enve.cue"
-		resources: {cpus: 2.0, memory_mb: 2048}
+		resources: {cpus: 1.0, memory_mb: 1024}
 		tasks: [#OdooLint]
 	}
 	workspace_scope: include_dependencies: true
@@ -73,7 +74,9 @@ _templates: [string]: addon_dirs: [...string]
 pipeline: schema.#Pipeline & {
 	name:        "odoo-platform"
 	description: "Odoo Modular ERP: Accelerated CI/CD Pipeline (enact + enve)"
-	env: {}
+	env: {
+		PYTHONDONTWRITEBYTECODE: "1"
+	}
 	workspace_scope: {
 		include: [
 			"enve.cue", "enve.lock", "enve/lint/enve.cue", "enve/lint/enve.lock", "odoo-bin", "requirements.txt", "setup.py", "setup.cfg",
@@ -365,6 +368,7 @@ pipeline: schema.#Pipeline & {
 			]
 			jobs: lint: {
 				environment_file: "enve/lint/enve.cue"
+				resources: {cpus: 1.0, memory_mb: 1024}
 				tasks: [#OdooLint]
 			}
 		}
@@ -386,7 +390,7 @@ pipeline: schema.#Pipeline & {
 				direct:           true
 				services:         false
 				environment_file: "enve/lint/enve.cue"
-				resources: {cpus: 2.0, memory_mb: 2048}
+				resources: {cpus: 1.0, memory_mb: 1024}
 				tasks: [{
 					name:    "verify-lint-config"
 					command: "ruff check --config ruff.toml --exit-zero odoo-bin && oxlint -c oxlint.json addons/web/static/src/start.js"
@@ -401,6 +405,7 @@ pipeline: schema.#Pipeline & {
 			depends_on:  ["root"]
 			jobs: lint: {
 				environment_file: "enve/lint/enve.cue"
+				resources: {cpus: 1.0, memory_mb: 1024}
 				tasks: [{command: "cd \"$(git rev-parse --show-toplevel)\" && cue vet ./.enact/"}]
 			}
 		}
