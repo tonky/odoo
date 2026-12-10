@@ -12,7 +12,8 @@ class StockLandedCost(models.Model):
         target_moves_ids = OrderedSet()
         for move in res:
             if move.is_subcontract:
-                target_moves_ids.update(move.move_orig_ids.ids)
+                orig_ids = move.move_orig_ids.ids
+                target_moves_ids.update(orig_ids)
             else:
                 target_moves_ids.add(move.id)
         return self.env['stock.move'].browse(target_moves_ids)
