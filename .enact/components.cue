@@ -178,8 +178,13 @@ pipeline: schema.#Pipeline & {
 					template:      "test_odoo_tpl_\(meta.template)"
 					template_init: "bash setup/ci/post-start-postgres.sh \(meta.template)"
 					template_inputs: {
-						include: list.Concat([_templateBaseInputs, _templates[meta.template].addon_dirs])
-						exclude: _templateExclude
+						include: list.Concat([[
+							"odoo-bin", "uv.lock", "pyproject.toml", "enve.lock",
+							"setup/ci/post-start-postgres.sh",
+							"helpers/odoo-runner.sh", "helpers/odoo-env.sh",
+							"helpers/odoo-manifests.sh", "odoo/**",
+						], _templates[meta.template].addon_dirs])
+						exclude: ["**/tests/**", "odoo/addons/test_*/**"]
 					}
 				}
 				let _isHeavy = strings.HasPrefix(addon, "pos_") || list.Contains([
