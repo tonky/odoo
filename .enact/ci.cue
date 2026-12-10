@@ -23,7 +23,7 @@ pipeline: {
 	}
 	ci: {
 		gate: true
-		soft_placement: {fallback_seconds: 15}
+		soft_placement: {fallback_seconds: 15, ranked_fallback: true, weight_by_planned_host: true}
 		plan_artifact: true
 		scheduler: {makespan_tolerance: 1.05, max_matrix_size: 200, default_startup_sec: 45}
 		history: {workflow: ".github/workflows/ci.yml"}
@@ -47,10 +47,10 @@ pipeline: {
 			fetch: """
 				set -euo pipefail
 				case "$(uname -m)" in
-				  aarch64|arm64) P=linux-aarch64; S_enact="8b16d208e36139b5ad01b5b96de4dec985e150eec4cee366a29404ebf5bc170f"; S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"; S_loader="8aeae22092d9af5d1bc9879be96923f82c031fd8c1c0fbf3c787247174ea0e88"; S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95" ;;
-				  *) P=linux-x86_64; S_enact="faf24ad282198e58776596d08550ed9978a38783ec875cc2a8c0041c65ae991a"; S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"; S_loader="b5ba649093047e8e788cc027ce988413b56d5e4e417e6763c3934d3b149831dd"; S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7" ;;
+				  aarch64|arm64) P=linux-aarch64; S_enact="c88fe965bf9b782e45c3c6f20a9e0cd9e720628384256ed02468c1405fc4a0bd"; S_enve="d78635dbc6e4b4b53a1513803adc8820bd35a6502cc2b338b48619423d6b155c"; S_loader="6ab495758038232a297acf4189f9a304e8b1221c3a2312363c14cf146ffdeb50"; S_scope="32a58d019352a44cf540a821b0927f8a000b842efe8e29a2e1b241773bb68b95" ;;
+				  *) P=linux-x86_64; S_enact="dfdf28f7f4b84762400169860a239b73cdc46300d1592d7be5c83125afabfd35"; S_enve="7180ed5031992354190f1378012af6817391dbe3a61892c9d102c84dbfa05f5a"; S_loader="6395cdfda9a043813803894cde8c6d2a3e0d8e38b894b231e4ac4ed35a6efd44"; S_scope="c908665aa0b6fb5f125afcd9454011601a2e74128d6f580e7c7897a51efdd9c7" ;;
 				esac
-				tag="enact-bin-3aa084ec0769673f-cb-9c566929b171"
+				tag="enact-bin-1e7530cc60ce3262-cb-9c566929b171"
 				base="https://github.com/tonky/odoo/releases/download/$tag"
 				dest="${ENACT_BINARIES_DIR:-bin}/$P"
 				mkdir -p "$dest"
@@ -100,7 +100,7 @@ pipeline: {
 				tier:            "dedicated"
 				available:       1
 				cost_per_min:    0.010
-				throughput:      1.35
+				throughput:      1.6
 				timeout_minutes: 90
 				pool: {
 					cpus:      16
@@ -139,7 +139,7 @@ pipeline: {
 				}
 			}
 			l7: {
-				labels: ["self-hosted", "Linux", "X64", "tonky-ci"], host_id: "l7", tier: "dedicated", available: 1, cost_per_min: 0.006, throughput: 0.95, timeout_minutes: 90
+				labels: ["self-hosted", "Linux", "X64", "tonky-ci"], host_id: "l7", tier: "dedicated", available: 1, cost_per_min: 0.006, throughput: 1.35, timeout_minutes: 90
 				pool: {
 					cpus: 16, memory_mb: 13312
 					quantization: {

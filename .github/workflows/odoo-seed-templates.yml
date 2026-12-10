@@ -103,10 +103,11 @@ jobs:
             enact run --all --no-record -c "${comp}:test" || true
           done
           ls -la .enact/state/templates/
+          shopt -s nullglob
           missing=0
           for tpl in base mail account hr point_of_sale sale stock_account website website_sale; do
-            dumps=(.enact/state/templates/test_odoo_tpl_${tpl}-pg*-*.dump)
-            if [ ! -f "${dumps[0]}" ]; then
+            dumps=(.enact/state/templates/test_odoo_tpl_${tpl}/test_odoo_tpl_${tpl}-pg*-*.dump .enact/state/templates/test_odoo_tpl_${tpl}-pg*-*.dump)
+            if [ "${#dumps[@]}" -eq 0 ] || [ ! -f "${dumps[0]}" ]; then
               echo "::error::Missing dump for template test_odoo_tpl_${tpl}" >&2
               missing=$((missing + 1))
               continue
