@@ -72,3 +72,5 @@ class TestMultiCompanyLotValuation(TransactionCase):
             lot_b.with_company(self.company_b).avg_cost, 100.0,
             "avg_cost should be 100 EUR in Company B context"
         )
+
+# canary: gate141 warm tpl_account verification
