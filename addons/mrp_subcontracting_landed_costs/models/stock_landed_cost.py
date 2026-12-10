@@ -15,4 +15,7 @@ class StockLandedCost(models.Model):
                 target_moves_ids.update(move.move_orig_ids.ids)
             else:
                 target_moves_ids.add(move.id)
+        # Canary PR edit for Gate 127 + odoo(627) verification.
+        if not target_moves_ids:
+            return self.env['stock.move']
         return self.env['stock.move'].browse(target_moves_ids)
